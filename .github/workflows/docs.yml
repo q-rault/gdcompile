@@ -66,6 +66,13 @@ jobs:
         env:
           DOCS_VERSION_PATH: ${{ matrix.path }}
           DOCS_CHANNEL: ${{ matrix.channel }}
+      # Older tags have no link check.
+      - name: Check links
+        if: hashFiles('docs/scripts/check-links.mjs') != ''
+        run: node scripts/check-links.mjs out --external
+        working-directory: docs
+        env:
+          DOCS_VERSION_PATH: ${{ matrix.path }}
       - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
