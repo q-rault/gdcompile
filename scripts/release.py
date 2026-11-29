@@ -37,17 +37,14 @@ def cargo_version() -> str:
 
 
 def check_version_sync() -> None:
-    expected = cargo_version()
-    match = re.search(r'"tool_version":\s*"([^"]+)"', read("docs/content/docs/ci.mdx"))
-    if match is None or match.group(1) != expected:
-        raise SystemExit(f"ERROR: version mismatch against Cargo.toml {expected}\n  docs/content/docs/ci.mdx")
+    # Only Cargo.toml holds the version.
+    cargo_version()
 
 
 def bump(version: str) -> None:
     check_release_version(version)
     print(f"bumping to {version}")
     replace("Cargo.toml", r'^(version\s*=\s*)"[^"]+"', f'\\g<1>"{version}"')
-    replace("docs/content/docs/ci.mdx", r'("tool_version":\s*)"[^"]+"', f'\\g<1>"{version}"')
 
 
 PRE_KINDS = ("alpha", "beta", "rc")

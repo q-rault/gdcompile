@@ -12,7 +12,7 @@ on:
 permissions:
   contents: write
 
-# No binary archives: gdsuite builds gdtypecheck in from crates.io, and anyone
+# No binary archives: gdsuite builds gdcompile in from crates.io, and anyone
 # else installs it with `cargo install`.
 jobs:
   publish:
@@ -31,9 +31,9 @@ jobs:
       - name: Check the tag matches the crate version
         shell: bash
         run: |
-          VERSION=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name == "gdtypecheck") | .version')
+          VERSION=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name == "gdcompile") | .version')
           if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match gdtypecheck version ${VERSION} in Cargo.toml"
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match gdcompile version ${VERSION} in Cargo.toml"
             exit 1
           fi
 
@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           left=""
-          for crate in gdtypecheck; do
+          for crate in gdcompile; do
             version=$(cargo metadata --no-deps --format-version 1 --locked | jq -r --arg c "$crate" '.packages[] | select(.name == $c) | .version')
             if curl -fsS "https://index.crates.io/${crate:0:2}/${crate:2:2}/${crate}" 2>/dev/null | grep -q "\"vers\":\"${version}\""; then
               echo "${crate} ${version} is already on crates.io"

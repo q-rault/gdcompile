@@ -24,7 +24,7 @@ const SCHEMA_VERSION: u32 = 1;
 const EXIT_PROBLEMS: u8 = 1;
 const EXIT_TOOL_FAILURE: u8 = 2;
 const MINIMUM_GODOT: (u32, u32) = (4, 5);
-/// Marks an override.cfg, or the part of one, that versions up to 0.2.5 wrote.
+/// Marks an override.cfg, or the part of one, that gdtypecheck 0.2.5 and earlier wrote.
 const OVERRIDE_MARKER: &str = "; gdtypecheck temporary settings, safe to delete";
 const UNSAFE_ACCESS_SETTINGS: [&str; 2] = [
     "debug/gdscript/warnings/unsafe_method_access",
@@ -33,7 +33,7 @@ const UNSAFE_ACCESS_SETTINGS: [&str; 2] = [
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "gdtypecheck",
+    name = "gdcompile",
     version,
     about = "Report GDScript and shader compile errors and broken references in a Godot project",
     after_help = "Exit codes: 0 no problems, 1 problems found, 2 the check could not run."
@@ -134,7 +134,7 @@ where
                 });
                 println!("{report}");
             } else {
-                eprintln!("gdtypecheck: error: {error:#}");
+                eprintln!("gdcompile: error: {error:#}");
             }
             ExitCode::from(EXIT_TOOL_FAILURE)
         }
@@ -255,7 +255,7 @@ fn sarif_log(report: &Report) -> serde_json::Value {
         "runs": [{
             "tool": {
                 "driver": {
-                    "name": "gdtypecheck",
+                    "name": "gdcompile",
                     "version": report.tool_version,
                     "informationUri": env!("CARGO_PKG_REPOSITORY"),
                     "rules": rules,
@@ -301,10 +301,10 @@ fn print_text(report: &Report) {
     }
     let files = report.files_checked;
     if report.errors == 0 && report.warnings == 0 {
-        println!("gdtypecheck: ok ({files} scripts)");
+        println!("gdcompile: ok ({files} scripts)");
     } else {
         println!(
-            "gdtypecheck: {} error(s), {} warning(s) ({files} scripts)",
+            "gdcompile: {} error(s), {} warning(s) ({files} scripts)",
             report.errors, report.warnings
         );
     }
@@ -531,7 +531,7 @@ struct Workspace {
 
 impl Workspace {
     fn create() -> Result<Self> {
-        let dir = env::temp_dir().join(format!("gdtypecheck-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("gdcompile-{}", std::process::id()));
         fs::create_dir_all(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
         let checker = dir.join("checker.gd");
         fs::write(&checker, CHECKER_SOURCE)?;

@@ -1,6 +1,6 @@
 ---
 title: What It Reports
-description: The rules gdtypecheck reports, what it can't see, and what it does to your project.
+description: The rules gdcompile reports, what it can't see, and what it does to your project.
 ---
 
 ## Rules
@@ -19,7 +19,30 @@ in JSON: the name of the Godot warning, in kebab-case (`unused-variable` is
 `gdscript-error` and `shader-error` for errors, which Godot doesn't name.
 `missing-resource` and `unsafe-access` findings print their rule.
 
-Warnings don't fail the check unless you pass `--warnings-as-errors`.
+## Changing what's reported
+
+Errors can't be turned off: the project doesn't run with them. Everything else
+can.
+
+- **Silence a Godot warning everywhere, or make it an error**: in Godot,
+  **Project Settings → Debug → GDScript** (turn on **Advanced Settings** to see
+  it), set the warning to *Ignore*, *Warn* or *Error*. The code in brackets
+  names the setting: `unused-variable` is **Unused Variable**.
+- **Silence a warning on one line or function**: `@warning_ignore("unused_variable")`
+  above it, as in the Godot editor. `@warning_ignore_start` and
+  `@warning_ignore_restore` cover a block.
+- **Fail the check on warnings, or report `unsafe-access`**: the `[compile]`
+  section of `gdsuite.toml`. It applies to `gdsuite compile`, `gdsuite check`
+  and the editor:
+
+  ```toml
+  [compile]
+  strict = true               # also report unsafe-access
+  warnings_as_errors = true   # warnings fail the check, as errors do
+  ```
+
+  Without `warnings_as_errors`, `gdsuite check` doesn't report warnings at all,
+  to save a second Godot run; `gdsuite compile` and the editor list them.
 
 ## How it works, and what it can't see
 
@@ -33,13 +56,13 @@ editor. That has limits:
 - **Literal paths only.** A `load()` of a path built at runtime isn't checked.
 - **Node paths aren't checked.** `$Missing` and `get_node("Missing")` are not compared with your scenes.
 - **Standalone shader files only.** Shader code embedded in a scene, and visual shaders, aren't checked.
-- **It finds errors, not bugs.** Whether the code does the right thing is what tests are for, see [gdtest](https://q-rault.github.io/gdtest/).
+- **It finds errors, not bugs.** Whether the code does the right thing is what tests are for.
 
 ## What it checks
 
 ```sh
-gdtypecheck                     # the whole project
-gdtypecheck player/ ui/hud.gd   # only these files and folders
+gdcompile                     # the whole project
+gdcompile player/ ui/hud.gd   # only these files and folders
 ```
 
 Addons, hidden folders, folders with a `.gdignore`, and nested projects are
