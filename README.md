@@ -1,24 +1,24 @@
-# gdtypecheck
+# gdcompile
 
 Reports what is wrong with a Godot project without opening the editor or running the game: GDScript compile errors, including type errors, shader compile errors, and references to files that no longer exist. It is meant for CI and coding agents, which can't see the editor's error underlines.
 
 ```console
-$ gdtypecheck
+$ gdcompile
 player/player.gd:42: error[gdscript-error]: Cannot return a value of type "String" as "int".
 ui/hud.tscn: error[missing-resource]: references "res://ui/old_bar.gd", which does not exist
 levels/menu.gd:8: error[missing-resource]: "res://levels/gone.tscn" does not exist
 enemy.gd:17: warning[unused-variable]: The local variable "speed" is declared but never used in the block.
-gdtypecheck: 3 error(s), 1 warning(s) (158 scripts)
+gdcompile: 3 error(s), 1 warning(s) (158 scripts)
 ```
 
-Documentation: **[q-rault.github.io/gdtypecheck](https://q-rault.github.io/gdtypecheck/)**
+Documentation: in [GDSuite's docs](https://q-rault.github.io/gdsuite/compiling), which this tool is part of.
 
 ## Install
 
-Install [gdsuite](https://q-rault.github.io/gdsuite/), which includes gdtypecheck, or:
+Install [gdsuite](https://q-rault.github.io/gdsuite/), which includes gdcompile, or:
 
 ```sh
-cargo install gdtypecheck
+cargo install gdcompile
 ```
 
 It needs Godot 4.5 or later, found through `--godot-exe`, `$GODOT_EXE`, or `godot` on the `PATH`.
@@ -26,11 +26,11 @@ It needs Godot 4.5 or later, found through `--godot-exe`, `$GODOT_EXE`, or `godo
 ## Usage
 
 ```sh
-gdtypecheck                     # the whole project
-gdtypecheck player/ ui/hud.gd   # only these files and folders
-gdtypecheck --strict            # also check members of your own classes
-gdtypecheck --format json       # for tools and agents
-gdtypecheck --format sarif      # for GitHub code scanning
+gdcompile                     # the whole project
+gdcompile player/ ui/hud.gd   # only these files and folders
+gdcompile --strict            # also check members of your own classes
+gdcompile --format json       # for tools and agents
+gdcompile --format sarif      # for GitHub code scanning
 ```
 
 | Exit code | Meaning |
@@ -76,7 +76,7 @@ Addons, hidden folders, folders with a `.gdignore`, and nested projects are skip
 
 ## Part of gdsuite
 
-`gdtypecheck` works alone, and is also the typecheck step of [`gdsuite`](https://github.com/q-rault/gdsuite) ([docs](https://q-rault.github.io/gdsuite/)).
+`gdcompile` works alone, and is also the compile step of [`gdsuite`](https://github.com/q-rault/gdsuite) ([docs](https://q-rault.github.io/gdsuite/)).
 
 ## License
 

@@ -1,5 +1,5 @@
 //! The docs site must keep up with the code: every option and every kind of
-//! finding gdtypecheck has is named on the page that documents it.
+//! finding gdcompile has is named on the page that documents it.
 
 use std::{fs, process::Command};
 
@@ -32,8 +32,8 @@ fn long_options(help: &str) -> Vec<String> {
 
 #[test]
 fn every_option_is_in_the_cli_reference() {
-    let docs = read("docs/content/docs/cli-reference.mdx");
-    let output = Command::new(env!("CARGO_BIN_EXE_gdtypecheck"))
+    let docs = read("docs/cli-reference.mdx");
+    let output = Command::new(env!("CARGO_BIN_EXE_gdcompile"))
         .arg("--help")
         .output()
         .unwrap();
@@ -42,7 +42,7 @@ fn every_option_is_in_the_cli_reference() {
     for option in options {
         assert!(
             docs.contains(&format!("--{option}")),
-            "docs/content/docs/cli-reference.mdx does not mention --{option}"
+            "docs/cli-reference.mdx does not mention --{option}"
         );
     }
 }
@@ -72,7 +72,7 @@ fn reported_rules() -> Vec<String> {
 
 #[test]
 fn every_finding_is_documented_and_in_sarif() {
-    let docs = read("docs/content/docs/what-it-reports.mdx");
+    let docs = read("docs/what-it-reports.mdx");
     let lib = read("src/lib.rs");
     let sarif = lib
         .split("const SARIF_RULES")

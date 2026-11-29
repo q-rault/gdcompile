@@ -1,4 +1,4 @@
-//! Runs gdtypecheck against real Godot projects built in temporary folders. Needs
+//! Runs gdcompile against real Godot projects built in temporary folders. Needs
 //! `GODOT_EXE`; the tests are skipped without it, and CI always sets it.
 
 use std::{
@@ -115,7 +115,7 @@ struct Run {
 }
 
 fn run_in(root: &Path, args: &[&str]) -> Run {
-    let output: Output = Command::new(env!("CARGO_BIN_EXE_gdtypecheck"))
+    let output: Output = Command::new(env!("CARGO_BIN_EXE_gdcompile"))
         .current_dir(root)
         .args(args)
         .output()
@@ -157,7 +157,7 @@ fn assert_clean(run: &Run) {
         "expected no problems\n{}\n{}",
         run.stdout, run.stderr
     );
-    assert!(run.stdout.contains("gdtypecheck: ok"), "{}", run.stdout);
+    assert!(run.stdout.contains("gdcompile: ok"), "{}", run.stdout);
 }
 
 #[test]
@@ -524,7 +524,7 @@ fn sarif_output_locates_every_finding() {
     let log: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();
     assert_eq!(log["version"], "2.1.0");
     let tool_run = &log["runs"][0];
-    assert_eq!(tool_run["tool"]["driver"]["name"], "gdtypecheck");
+    assert_eq!(tool_run["tool"]["driver"]["name"], "gdcompile");
     let results = tool_run["results"].as_array().unwrap();
     assert_eq!(results.len(), 2);
 
@@ -605,7 +605,7 @@ func f() -> void:
 	var unused := 1
 ",
     );
-    let mut check = Command::new(env!("CARGO_BIN_EXE_gdtypecheck"))
+    let mut check = Command::new(env!("CARGO_BIN_EXE_gdcompile"))
         .current_dir(&p.root)
         .arg("--warnings-as-errors")
         .stdout(Stdio::null())

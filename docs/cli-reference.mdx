@@ -1,14 +1,19 @@
 ---
 title: CLI Reference
-description: Every gdtypecheck flag.
+description: Every gdcompile flag.
 ---
 
 ```sh
-gdtypecheck [OPTIONS] [TARGET]...
+gdcompile [OPTIONS] [TARGET]...
 ```
 
 `TARGET`s are files or folders to check, relative to the project root; the
 default is the whole project.
+
+`strict` and `warnings_as_errors` can also be set for the whole team in the
+`[compile]` section of `gdsuite.toml` (see
+[Compile findings](/docs/what-it-reports#changing-whats-reported)). gdsuite
+passes `--project-root` and `--godot-exe` itself.
 
 | Flag | Default | Description |
 |---|---|---|
@@ -21,4 +26,3 @@ default is the whole project.
 | `--timeout <SECONDS>` | `300` | Time to wait for each Godot run |
 | `-V, --version` | | Print the version |
 
-Exit codes: `0` no problems, `1` problems found, `2` the check could not run.
