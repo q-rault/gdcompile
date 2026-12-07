@@ -21,7 +21,7 @@ Install [gdsuite](https://q-rault.github.io/gdsuite/), which includes gdcompile,
 cargo install gdcompile
 ```
 
-It needs Godot 4.5 or later, found through `--godot-exe`, `$GODOT_EXE`, or `godot` on the `PATH`.
+It needs Godot 4.5 or later, found through `--godot-exe`, `$GODOT_EXE`, or `godot` on the `PATH`. With `--fast`, it needs no Godot: the GDScript errors are found by [gdanalyzer](https://github.com/q-rault/gdanalyzer), a port of Godot's analyzer, and nothing else is checked.
 
 ## Usage
 
@@ -31,6 +31,7 @@ gdcompile player/ ui/hud.gd   # only these files and folders
 gdcompile --strict            # also check members of your own classes
 gdcompile --format json       # for tools and agents
 gdcompile --format sarif      # for GitHub code scanning
+gdcompile --fast              # GDScript errors only, without Godot, in milliseconds
 ```
 
 | Exit code | Meaning |
