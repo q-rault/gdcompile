@@ -43,7 +43,13 @@ pub(crate) fn check(root: &Path, targets: &[String]) -> (usize, Vec<Diagnostic>)
         } else {
             &script.errors[..script.errors.len().min(1)]
         };
+        // As checker.gd does: Godot often explains one mistake twice on the
+        // same line, so only the first error of a line is kept.
+        let mut lines = std::collections::HashSet::new();
         for error in errors {
+            if !lines.insert(error.start_line) {
+                continue;
+            }
             diagnostics.push(Diagnostic {
                 file: res.clone(),
                 line: error.start_line.max(0) as u32,
