@@ -18,6 +18,8 @@ use clap::{Parser, ValueEnum};
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
+mod fast;
+
 const CHECKER_SOURCE: &str = include_str!("checker.gd");
 const CLASS_CACHE: &str = ".godot/global_script_class_cache.cfg";
 const SCHEMA_VERSION: u32 = 1;
@@ -57,6 +59,11 @@ struct Cli {
     /// Exit with 1 when there are warnings.
     #[arg(long)]
     warnings_as_errors: bool,
+    /// Check GDScript errors without Godot, with gdanalyzer: milliseconds
+    /// instead of seconds. Reports a subset of what Godot does: no shaders,
+    /// resources or warnings.
+    #[arg(long, conflicts_with = "strict")]
+    fast: bool,
     /// Seconds to wait for each Godot run.
     #[arg(long, default_value_t = 300)]
     timeout: u64,
@@ -105,7 +112,10 @@ struct PassResult {
 struct Report<'a> {
     schema_version: u32,
     tool_version: &'a str,
+    /// With `--fast`, the Godot version whose analyzer gdanalyzer follows.
     godot_version: &'a str,
+    /// What checked the scripts: `godot`, or `gdanalyzer` with `--fast`.
+    checked_by: &'a str,
     ok: bool,
     files_checked: usize,
     errors: usize,
@@ -145,6 +155,18 @@ where
 fn check(cli: &Cli) -> Result<bool> {
     let started = Instant::now();
     let root = project_root(&cli.project_root)?;
+    if cli.fast {
+        let targets = resolve_targets(&root, &cli.targets)?;
+        let (files_checked, diagnostics) = fast::check(&root, &targets);
+        return report(
+            cli,
+            started,
+            fast::GODOT_VERSION,
+            "gdanalyzer",
+            files_checked,
+            diagnostics,
+        );
+    }
     let godot = resolve_godot(cli.godot_exe.as_deref())?;
     let godot_version = godot_version(&godot)?;
     let targets = resolve_targets(&root, &cli.targets)?;
@@ -172,6 +194,25 @@ fn check(cli: &Cli) -> Result<bool> {
         diagnostics.extend(warnings);
     }
 
+    report(
+        cli,
+        started,
+        &godot_version,
+        "godot",
+        first.files_checked,
+        diagnostics,
+    )
+}
+
+/// Prints the findings in the chosen format and returns whether the project passed.
+fn report(
+    cli: &Cli,
+    started: Instant,
+    godot_version: &str,
+    checked_by: &str,
+    files_checked: usize,
+    mut diagnostics: Vec<Diagnostic>,
+) -> Result<bool> {
     for diagnostic in &mut diagnostics {
         diagnostic.file = diagnostic
             .file
@@ -188,9 +229,10 @@ fn check(cli: &Cli) -> Result<bool> {
     let report = Report {
         schema_version: SCHEMA_VERSION,
         tool_version: env!("CARGO_PKG_VERSION"),
-        godot_version: &godot_version,
+        godot_version,
+        checked_by,
         ok,
-        files_checked: first.files_checked,
+        files_checked,
         errors,
         warnings,
         duration_ms: started.elapsed().as_millis(),
@@ -300,11 +342,16 @@ fn print_text(report: &Report) {
         }
     }
     let files = report.files_checked;
+    let scope = if report.checked_by == "gdanalyzer" {
+        ", fast: GDScript errors only"
+    } else {
+        ""
+    };
     if report.errors == 0 && report.warnings == 0 {
-        println!("gdcompile: ok ({files} scripts)");
+        println!("gdcompile: ok ({files} scripts{scope})");
     } else {
         println!(
-            "gdcompile: {} error(s), {} warning(s) ({files} scripts)",
+            "gdcompile: {} error(s), {} warning(s) ({files} scripts{scope})",
             report.errors, report.warnings
         );
     }

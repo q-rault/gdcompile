@@ -641,3 +641,113 @@ fn settings_left_by_a_killed_run_are_cleaned_up() {
         "[display]\nwindow/size/viewport_width=640\n"
     );
 }
+
+/// A project for `--fast`, which needs no Godot.
+fn fast_project() -> Project {
+    let dir = TempDir::new().unwrap();
+    let root = fs::canonicalize(dir.path()).unwrap();
+    let project = Project { _dir: dir, root };
+    project.write(
+        "project.godot",
+        "config_version=5\n\n[application]\nconfig/name=\"t\"\n",
+    );
+    project.write("player.gd", PLAYER);
+    project
+}
+
+/// Runs `--fast` with no Godot to be found.
+fn run_fast(p: &Project, args: &[&str]) -> Run {
+    let output: Output = Command::new(env!("CARGO_BIN_EXE_gdcompile"))
+        .current_dir(&p.root)
+        .arg("--fast")
+        .args(args)
+        .env("GODOT_EXE", "/no/godot/here")
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    Run {
+        code: output.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    }
+}
+
+#[test]
+fn fast_passes_a_correct_project_without_godot() {
+    let p = fast_project();
+    p.write("user.gd", "extends Node\n\n\nfunc f() -> void:\n\tvar p := Player.new()\n\tp.hit(1)\n\tp.queue_free()\n");
+    let run = run_fast(&p, &[]);
+    assert_clean(&run);
+    assert!(
+        run.stdout.contains("fast: GDScript errors only"),
+        "{}",
+        run.stdout
+    );
+}
+
+#[test]
+fn fast_reports_compile_errors_as_godot_does() {
+    let cases = [
+        (
+            "extends Node\nfunc f(:\n",
+            "bad.gd:2: error[gdscript-error]",
+        ),
+        (
+            "extends Node\nfunc f() -> void:\n\tvar x: int = \"text\"\n\tprint(x)\n",
+            "bad.gd:3: error[gdscript-error]: Cannot assign a value of type \"String\" as \"int\".",
+        ),
+        (
+            "extends Node\nfunc f() -> int:\n\treturn \"text\"\n",
+            "bad.gd:3: error[gdscript-error]: Cannot return a value of type \"String\" as \"int\".",
+        ),
+        (
+            "extends Node\nfunc f() -> void:\n\tPlayer.new().hit(\"ten\")\n",
+            "bad.gd:3: error[gdscript-error]",
+        ),
+        (
+            "extends Node\nfunc f() -> void:\n\tPlayer.new().hit()\n",
+            "bad.gd:3: error[gdscript-error]",
+        ),
+        (
+            "extends Node\nvar p: NoSuchClass\n",
+            "bad.gd:2: error[gdscript-error]",
+        ),
+        (
+            "extends Node\nfunc f() -> void:\n\tprint(undefined_name)\n",
+            "bad.gd:3: error[gdscript-error]",
+        ),
+        (
+            "extends Node\nconst A = preload(\"res://nope.gd\")\n",
+            "bad.gd:2: error[gdscript-error]",
+        ),
+    ];
+    for (source, expected) in cases {
+        let p = fast_project();
+        p.write("bad.gd", source);
+        assert_reports(&run_fast(&p, &[]), expected);
+    }
+}
+
+#[test]
+fn fast_reports_only_the_first_syntax_error_of_a_script() {
+    let p = fast_project();
+    p.write("bad.gd", "extends Node\nfunc f(:\nfunc g(:\n");
+    let run = run_fast(&p, &["--format", "json"]);
+    let report: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();
+    assert_eq!(report["errors"], 1, "{}", run.stdout);
+    assert_eq!(report["checked_by"], "gdanalyzer");
+}
+
+#[test]
+fn fast_skips_addons_unless_named() {
+    let p = fast_project();
+    p.write("addons/tool/bad.gd", "extends Node\nvar p: NoSuchClass\n");
+    assert_clean(&run_fast(&p, &[]));
+    assert_reports(&run_fast(&p, &["addons"]), "addons/tool/bad.gd:2:");
+}
+
+#[test]
+fn fast_and_strict_cannot_be_combined() {
+    let p = fast_project();
+    assert_eq!(run_fast(&p, &["--strict"]).code, 2);
+}

@@ -23,6 +23,27 @@ passes `--project-root` and `--godot-exe` itself.
 | `--strict` | off | Also report method and property accesses the compiler can't verify, such as a method that doesn't exist on one of your typed classes |
 | `--no-warnings` | off | Don't report warnings; about twice as fast |
 | `--warnings-as-errors` | off | Exit with `1` when there are warnings |
+| `--fast` | off | Check GDScript errors without Godot, in milliseconds (see below). Can't be combined with `--strict` |
 | `--timeout <SECONDS>` | `300` | Time to wait for each Godot run |
 | `-V, --version` | | Print the version |
 
+
+## `--fast`: without Godot
+
+`--fast` checks your scripts with [gdanalyzer](https://github.com/q-rault/gdanalyzer),
+a Rust port of Godot's GDScript analyzer, instead of a headless Godot. It
+needs no Godot install and no `.godot/` cache, so it suits a pre-commit hook,
+an editor on save, or a coding agent checking each change.
+
+It reports GDScript errors only, with Godot's messages and lines: a script's
+first syntax error, or all of its type errors, as Godot's loader does. It
+doesn't check shaders or resource references, doesn't report warnings, and
+ignores `--godot-exe` and `--timeout`. The summary line says
+`fast: GDScript errors only`, and the JSON report has `"checked_by":
+"gdanalyzer"` (`"godot"` otherwise), with `godot_version` set to the Godot
+version gdanalyzer follows.
+
+It reports less than Godot, never more: an error it finds is one Godot
+reports too, but code it can't type yet (autoloads used as types, scenes
+and other resources) is left unchecked. Run gdcompile without `--fast`, in
+CI for example, for the full check.
