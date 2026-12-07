@@ -751,3 +751,15 @@ fn fast_and_strict_cannot_be_combined() {
     let p = fast_project();
     assert_eq!(run_fast(&p, &["--strict"]).code, 2);
 }
+
+#[test]
+fn fast_keeps_the_first_error_of_a_line_as_the_godot_check_does() {
+    let p = fast_project();
+    p.write("bad.gd", "extends Node\nvar camp: Foo.Camp = Foo.Camp.A\n");
+    let run = run_fast(&p, &[]);
+    assert_reports(
+        &run,
+        "bad.gd:2: error[gdscript-error]: Could not find type \"Foo\" in the current scope.",
+    );
+    assert!(!run.stdout.contains("not declared"), "{}", run.stdout);
+}
