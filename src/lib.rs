@@ -537,7 +537,7 @@ fn refresh_class_cache_if_stale(godot: &Path, root: &Path, timeout: Duration) ->
 
     let status = run_with_timeout(
         Command::new(godot)
-            .args(["--headless", "--path"])
+            .args(["--headless", "--xr-mode", "off", "--path"])
             .arg(root)
             .arg("--import")
             .stdin(Stdio::null())
@@ -651,7 +651,7 @@ impl Workspace {
         let log = fs::File::create(&log_path)?;
         run_with_timeout(
             Command::new(godot)
-                .args(["--headless", "--path"])
+                .args(["--headless", "--xr-mode", "off", "--path"])
                 .arg(root)
                 .arg("--script")
                 .arg(slash_path(&self.checker))
