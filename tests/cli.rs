@@ -678,11 +678,7 @@ fn fast_passes_a_correct_project_without_godot() {
     p.write("user.gd", "extends Node\n\n\nfunc f() -> void:\n\tvar p := Player.new()\n\tp.hit(1)\n\tp.queue_free()\n");
     let run = run_fast(&p, &[]);
     assert_clean(&run);
-    assert!(
-        run.stdout.contains("fast: GDScript errors only"),
-        "{}",
-        run.stdout
-    );
+    assert!(run.stdout.contains("fast: without Godot"), "{}", run.stdout);
 }
 
 #[test]
@@ -762,4 +758,92 @@ fn fast_keeps_the_first_error_of_a_line_as_the_godot_check_does() {
         "bad.gd:2: error[gdscript-error]: Could not find type \"Foo\" in the current scope.",
     );
     assert!(!run.stdout.contains("not declared"), "{}", run.stdout);
+}
+
+#[test]
+fn fast_reports_broken_references_as_godot_does() {
+    let p = fast_project();
+    p.write("load.gd", "extends Node\nfunc f() -> void:\n\tprint(load(\"res://gone.png\"))\n\t# load(\"res://only_a_comment.png\")\n");
+    p.write(
+        "script.tscn",
+        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://gone.gd\" id=\"1\"]\n\n[node name=\"Root\" type=\"Node\"]\nscript = ExtResource(\"1\")\n",
+    );
+    p.write("moved.gd", "extends Node\n");
+    p.write("moved.gd.uid", "uid://bexamplemoved\n");
+    p.write(
+        "moved.tscn",
+        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" uid=\"uid://bexamplemoved\" path=\"res://old_location.gd\" id=\"1\"]\n\n[node name=\"Root\" type=\"Node\"]\nscript = ExtResource(\"1\")\n",
+    );
+    p.append_settings("[autoload]\nBus=\"*res://gone_bus.gd\"\n");
+    let run = run_fast(&p, &[]);
+    assert_reports(&run, "load.gd:3: error[missing-resource]");
+    assert_reports(
+        &run,
+        "script.tscn: error[missing-resource]: references \"res://gone.gd\"",
+    );
+    assert_reports(&run, "project.godot: error[missing-resource]: autoload Bus");
+    assert!(!run.stdout.contains("only_a_comment"), "{}", run.stdout);
+    assert!(!run.stdout.contains("moved.tscn"), "{}", run.stdout);
+}
+
+#[test]
+fn fast_checks_shader_syntax() {
+    let p = fast_project();
+    p.write("canvas.gdshader", "shader_type canvas_item;\nuniform vec4 tint = vec4(1.0);\nvoid fragment() { COLOR = tint; }\n");
+    p.write("lib/helper.gdshaderinc", "float helper() { return 1.0; }\n");
+    p.write("lib/uses.gdshader", "shader_type canvas_item;\n#include \"helper.gdshaderinc\"\nvoid fragment() { COLOR = vec4(helper()); }\n");
+    assert_clean(&run_fast(&p, &[]));
+
+    p.write(
+        "bad.gdshader",
+        "shader_type canvas_item;\n\nvoid fragment() {\n\tCOLOR = vec4(1.0)\n}\n",
+    );
+    p.write("gone.gdshader", "shader_type canvas_item;\n#include \"res://gone.gdshaderinc\"\nvoid fragment() { COLOR = vec4(1.0); }\n");
+    // Godot compiles no shader without a type it knows: nothing to report.
+    p.write("untyped.gdshader", "void fragment() { COLOR = ; }\n");
+    let run = run_fast(&p, &[]);
+    assert_reports(&run, "bad.gdshader:5: error[shader-error]: Expected a ';'.");
+    assert_reports(&run, "gone.gdshader:2: error[missing-resource]");
+    assert!(!run.stdout.contains("untyped"), "{}", run.stdout);
+}
+
+/// Without a headset, a project with OpenXR enabled made Godot open a modal
+/// alert and wait for it until the timeout. The OpenXR singletons the editor
+/// knows are still there.
+#[test]
+fn an_openxr_project_is_checked_without_a_headset() {
+    let p = project!();
+    p.append_settings("[xr]\nopenxr/enabled=true\n");
+    // The spatial anchor singleton is new in Godot 4.6.
+    let body = if godot_at_least(4, 6) {
+        "\treturn OpenXRSpatialAnchorCapability.is_spatial_anchor_supported()\n"
+    } else {
+        "\treturn XRServer.primary_interface == null\n"
+    };
+    p.write(
+        "xr.gd",
+        &format!("extends Node\n\n\nfunc f() -> bool:\n{body}"),
+    );
+    let started = std::time::Instant::now();
+    assert_clean(&p.run(&["--timeout", "60"]));
+    assert!(
+        started.elapsed().as_secs() < 30,
+        "took {:?}",
+        started.elapsed()
+    );
+}
+
+/// Whether the Godot of `GODOT_EXE` is at least `major.minor`.
+fn godot_at_least(major: u32, minor: u32) -> bool {
+    let exe = std::env::var_os("GODOT_EXE").expect("GODOT_EXE");
+    let out = Command::new(exe)
+        .arg("--version")
+        .output()
+        .expect("godot --version");
+    let version = String::from_utf8_lossy(&out.stdout);
+    let mut parts = version
+        .trim()
+        .split('.')
+        .map(|n| n.parse::<u32>().unwrap_or(0));
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0)) >= (major, minor)
 }

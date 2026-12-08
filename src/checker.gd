@@ -112,7 +112,33 @@ var _warning_patterns: Array[Array] = []
 var _seen: Dictionary = {}
 
 
+# The engine singletons the OpenXR module adds when OpenXR is enabled. Godot
+# runs with --xr-mode off, because a failed OpenXR start opens a modal alert
+# that never closes in a headless check; it then leaves them out, so they are
+# added back here to compile scripts as the editor does.
+const OPENXR_SINGLETONS: Array[String] = [
+	"OpenXRAndroidThreadSettingsExtension",
+	"OpenXRFrameSynthesisExtension",
+	"OpenXRFutureExtension",
+	"OpenXRRenderModelExtension",
+	"OpenXRSpatialAnchorCapability",
+	"OpenXRSpatialEntityExtension",
+	"OpenXRSpatialMarkerTrackingCapability",
+	"OpenXRSpatialPlaneTrackingCapability",
+]
+
+
+func _register_openxr_singletons() -> void:
+	if not ProjectSettings.get_setting("xr/openxr/enabled", false):
+		return
+	for singleton_name: String in OPENXR_SINGLETONS:
+		if not Engine.has_singleton(singleton_name) and ClassDB.can_instantiate(singleton_name):
+			var singleton: Object = ClassDB.instantiate(singleton_name)
+			Engine.register_singleton(singleton_name, singleton)
+
+
 func _init() -> void:
+	_register_openxr_singletons()
 	var request_path: String = OS.get_cmdline_user_args()[0]
 	var request: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(request_path))
 
