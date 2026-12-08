@@ -59,9 +59,9 @@ struct Cli {
     /// Exit with 1 when there are warnings.
     #[arg(long)]
     warnings_as_errors: bool,
-    /// Check GDScript errors without Godot, with gdanalyzer: milliseconds
-    /// instead of seconds. Reports a subset of what Godot does: no shaders,
-    /// resources or warnings.
+    /// Check without Godot, with gdanalyzer and gdsyntax: milliseconds
+    /// instead of seconds. Reports a subset of what Godot does: GDScript
+    /// errors, shader syntax errors and broken references, no warnings.
     #[arg(long, conflicts_with = "strict")]
     fast: bool,
     /// Seconds to wait for each Godot run.
@@ -343,7 +343,7 @@ fn print_text(report: &Report) {
     }
     let files = report.files_checked;
     let scope = if report.checked_by == "gdanalyzer" {
-        ", fast: GDScript errors only"
+        ", fast: without Godot"
     } else {
         ""
     };
