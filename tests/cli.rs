@@ -814,9 +814,15 @@ fn fast_checks_shader_syntax() {
 fn an_openxr_project_is_checked_without_a_headset() {
     let p = project!();
     p.append_settings("[xr]\nopenxr/enabled=true\n");
+    // The spatial anchor singleton is new in Godot 4.6.
+    let body = if godot_at_least(4, 6) {
+        "\treturn OpenXRSpatialAnchorCapability.is_spatial_anchor_supported()\n"
+    } else {
+        "\treturn XRServer.primary_interface == null\n"
+    };
     p.write(
         "xr.gd",
-        "extends Node\n\n\nfunc f() -> bool:\n\treturn OpenXRSpatialAnchorCapability.is_spatial_anchor_supported()\n",
+        &format!("extends Node\n\n\nfunc f() -> bool:\n{body}"),
     );
     let started = std::time::Instant::now();
     assert_clean(&p.run(&["--timeout", "60"]));
@@ -825,4 +831,19 @@ fn an_openxr_project_is_checked_without_a_headset() {
         "took {:?}",
         started.elapsed()
     );
+}
+
+/// Whether the Godot of `GODOT_EXE` is at least `major.minor`.
+fn godot_at_least(major: u32, minor: u32) -> bool {
+    let exe = std::env::var_os("GODOT_EXE").expect("GODOT_EXE");
+    let out = Command::new(exe)
+        .arg("--version")
+        .output()
+        .expect("godot --version");
+    let version = String::from_utf8_lossy(&out.stdout);
+    let mut parts = version
+        .trim()
+        .split('.')
+        .map(|n| n.parse::<u32>().unwrap_or(0));
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0)) >= (major, minor)
 }
