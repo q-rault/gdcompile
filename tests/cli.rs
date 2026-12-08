@@ -806,3 +806,23 @@ fn fast_checks_shader_syntax() {
     assert_reports(&run, "gone.gdshader:2: error[missing-resource]");
     assert!(!run.stdout.contains("untyped"), "{}", run.stdout);
 }
+
+/// Without a headset, a project with OpenXR enabled made Godot open a modal
+/// alert and wait for it until the timeout. The OpenXR singletons the editor
+/// knows are still there.
+#[test]
+fn an_openxr_project_is_checked_without_a_headset() {
+    let p = project!();
+    p.append_settings("[xr]\nopenxr/enabled=true\n");
+    p.write(
+        "xr.gd",
+        "extends Node\n\n\nfunc f() -> bool:\n\treturn OpenXRSpatialAnchorCapability.is_spatial_anchor_supported()\n",
+    );
+    let started = std::time::Instant::now();
+    assert_clean(&p.run(&["--timeout", "60"]));
+    assert!(
+        started.elapsed().as_secs() < 30,
+        "took {:?}",
+        started.elapsed()
+    );
+}
