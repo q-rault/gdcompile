@@ -49,6 +49,10 @@ and `--timeout`. The summary line says `fast: without Godot`, and the JSON
 report has `"checked_by": "gdanalyzer"` (`"godot"` otherwise), with
 `godot_version` set to the Godot version gdanalyzer follows.
 
+`--fast --watch` checks again each time a script, shader, scene, resource
+or `project.godot` changes, until you stop it with Ctrl+C: leave it running
+in a terminal next to your editor.
+
 It reports less than Godot, never more: an error it finds is one Godot
 reports too, but code it can't type yet (autoloads used as types, scenes
 and other resources) is left unchecked. Run gdcompile without `--fast`, in

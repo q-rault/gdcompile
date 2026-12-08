@@ -64,6 +64,10 @@ struct Cli {
     /// errors, shader syntax errors and broken references, no warnings.
     #[arg(long, conflicts_with = "strict")]
     fast: bool,
+    /// With `--fast`: check again each time a script, shader, scene,
+    /// resource or `project.godot` changes, until stopped (Ctrl+C).
+    #[arg(long, requires = "fast")]
+    watch: bool,
     /// Seconds to wait for each Godot run.
     #[arg(long, default_value_t = 300)]
     timeout: u64,
@@ -131,6 +135,15 @@ where
     T: Into<std::ffi::OsString> + Clone,
 {
     let cli = Cli::parse_from(args);
+    if cli.watch {
+        return match watch(&cli) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("gdcompile: error: {error:#}");
+                ExitCode::from(EXIT_TOOL_FAILURE)
+            }
+        };
+    }
     match check(&cli) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(EXIT_PROBLEMS),
@@ -148,6 +161,28 @@ where
             }
             ExitCode::from(EXIT_TOOL_FAILURE)
         }
+    }
+}
+
+/// `--fast --watch`: checks, then checks again after each change, until
+/// the process is stopped. Changes are looked for twice a second, without
+/// a file watcher, so it works the same everywhere, network drives
+/// included.
+fn watch(cli: &Cli) -> Result<()> {
+    let root = project_root(&cli.project_root)?;
+    let mut last = None;
+    loop {
+        let state = fast::project_state(&root);
+        if last.as_ref() != Some(&state) {
+            if last.is_some() && cli.format == Format::Text {
+                println!();
+            }
+            check(cli)?;
+            use std::io::Write as _;
+            std::io::stdout().flush()?;
+            last = Some(state);
+        }
+        std::thread::sleep(Duration::from_millis(500));
     }
 }
 

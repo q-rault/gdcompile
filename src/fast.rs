@@ -215,6 +215,44 @@ impl Resolver {
     }
 }
 
+/// What `--watch` compares to see a change: the path, size and time of
+/// every file `--fast` reads.
+pub(crate) fn project_state(root: &Path) -> Vec<(PathBuf, u64, Option<std::time::SystemTime>)> {
+    let mut state = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if !entry.file_name().to_string_lossy().starts_with('.') {
+                    stack.push(path);
+                }
+                continue;
+            }
+            let watched = matches!(
+                path.extension().and_then(|e| e.to_str()),
+                Some(
+                    "gd" | "gdshader"
+                        | "gdshaderinc"
+                        | "tscn"
+                        | "tres"
+                        | "uid"
+                        | "import"
+                        | "godot"
+                )
+            );
+            if watched && let Ok(metadata) = entry.metadata() {
+                state.push((path, metadata.len(), metadata.modified().ok()));
+            }
+        }
+    }
+    state.sort();
+    state
+}
+
 /// `ShaderLanguage::get_shader_type`: Godot compiles a shader only when its
 /// first statement names a type it knows; otherwise it reports nothing.
 fn shader_type(code: &str) -> &str {
@@ -468,6 +506,21 @@ mod tests {
         );
         assert_eq!(shader_type("uniform float x;"), "");
         assert_eq!(shader_type("/* open"), "");
+    }
+
+    #[test]
+    fn watch_sees_scripts_change() {
+        let dir = std::env::temp_dir().join(format!("gdcompile-watch-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".godot")).unwrap();
+        std::fs::write(dir.join("a.gd"), "extends Node\n").unwrap();
+        let before = project_state(&dir);
+        // Godot's own folder and other files are not watched.
+        std::fs::write(dir.join(".godot/cache.gd"), "x").unwrap();
+        std::fs::write(dir.join("notes.txt"), "x").unwrap();
+        assert_eq!(project_state(&dir), before);
+        std::fs::write(dir.join("a.gd"), "extends Node2D\n").unwrap();
+        assert_ne!(project_state(&dir), before);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
