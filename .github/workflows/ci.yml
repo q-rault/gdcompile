@@ -78,7 +78,8 @@ jobs:
               exe="$RUNNER_TEMP/godot/${name}_linux.x86_64" ;;
             Windows)
               curl -fsSL -o godot.zip "$base/${name}_win64.exe.zip"
-              unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+              # Git Bash on windows-latest has no unzip.
+              7z x -y -o"$RUNNER_TEMP/godot" godot.zip > /dev/null
               exe="$RUNNER_TEMP/godot/${name}_win64_console.exe" ;;
             macOS)
               curl -fsSL -o godot.zip "$base/${name}_macos.universal.zip"
