@@ -43,3 +43,9 @@ From a prerelease, a bump that already leads to its version stays on it, so keep
 ### Telling gdsuite: `GDSUITE_TRIGGER_TOKEN`
 
 After a stable release, Publish release starts gdsuite's pin-tools workflow, which opens or updates gdsuite's PR pinning this release. That needs the `GDSUITE_TRIGGER_TOKEN` secret here; [gdsuite's RELEASING.md](https://github.com/q-rault/gdsuite/blob/main/RELEASING.md) says how to create it. Without it, the release still succeeds and warns that gdsuite was not told.
+
+### Following gdanalyzer: `DEPENDENCY_PR_TOKEN`
+
+**Update gdanalyzer** (`.github/workflows/update-gdanalyzer.yml`, which calls gdsuite's reusable `update-crate.yml`) keeps one PR open, on the `auto/update-gdanalyzer` branch, that moves the `gdanalyzer = "..."` requirement in `Cargo.toml` and `Cargo.lock` to gdanalyzer's latest stable release. gdanalyzer's Publish release starts it; it can also be run from the Actions tab. Once CI passes on its latest commit, **Merge automatic PRs** (`.github/workflows/merge-auto-prs.yml`) merges it with `DEPENDENCY_PR_TOKEN`; if the PR changed nothing but `Cargo.toml` and `Cargo.lock`, it then starts Cut release with a patch bump, and gdsuite's pin PR follows. If CI fails, push the needed changes to the branch: it merges once CI passes, and releasing is then yours.
+
+A PR opened with a workflow's default token gets no CI, so it needs a token of yours: the `gdsyntax update PRs` fine-grained token of the other tools (**Contents** and **Pull requests**: Read and write), with `q-rault/gdcompile` added, stored with `gh secret set DEPENDENCY_PR_TOKEN -R q-rault/gdcompile`. Without it, the PR is opened but neither tested nor merged by itself.

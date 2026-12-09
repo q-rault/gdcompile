@@ -1,0 +1,26 @@
+# Merges the PRs workflows open (auto/update-gdanalyzer) once CI passed
+# on their latest commit: gdsuite's reusable merge-auto-pr.yml. An update
+# that changed nothing but Cargo.toml and Cargo.lock is then released as a
+# patch (Cut release), so it reaches the next repository without a click;
+# one someone had to fix by hand is released by hand.
+#
+# Merges with DEPENDENCY_PR_TOKEN, the token that opened the PR: a merge with
+# the default token would start no workflow on main.
+name: Merge automatic PRs
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [auto/update-gdanalyzer]
+
+permissions:
+  actions: write
+
+jobs:
+  merge:
+    uses: q-rault/gdsuite/.github/workflows/merge-auto-pr.yml@main
+    with:
+      release: true
+    secrets:
+      token: ${{ secrets.DEPENDENCY_PR_TOKEN }}
