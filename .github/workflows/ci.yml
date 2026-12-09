@@ -65,29 +65,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Install Godot
-        shell: bash
-        run: |
-          base="https://github.com/godotengine/godot-builds/releases/download/${{ matrix.godot }}-stable"
-          name="Godot_v${{ matrix.godot }}-stable"
-          mkdir -p "$RUNNER_TEMP/godot"
-          case "$RUNNER_OS" in
-            Linux)
-              curl -fsSL -o godot.zip "$base/${name}_linux.x86_64.zip"
-              unzip -q godot.zip -d "$RUNNER_TEMP/godot"
-              exe="$RUNNER_TEMP/godot/${name}_linux.x86_64" ;;
-            Windows)
-              curl -fsSL -o godot.zip "$base/${name}_win64.exe.zip"
-              # Git Bash on windows-latest has no unzip.
-              7z x -y -o"$RUNNER_TEMP/godot" godot.zip > /dev/null
-              exe="$RUNNER_TEMP/godot/${name}_win64_console.exe" ;;
-            macOS)
-              curl -fsSL -o godot.zip "$base/${name}_macos.universal.zip"
-              unzip -q godot.zip -d "$RUNNER_TEMP/godot"
-              exe="$RUNNER_TEMP/godot/Godot.app/Contents/MacOS/Godot" ;;
-          esac
-          chmod +x "$exe" || true
-          echo "GODOT_EXE=$exe" >> "$GITHUB_ENV"
+      - uses: q-rault/gdsuite/.github/actions/setup-godot@main
+        with:
+          version: ${{ matrix.godot }}
       - run: cargo test --locked
       # In its own folder: packaging points the build tracking in target/ at the
       # packaged sources, and the cache would then keep later builds stale.
