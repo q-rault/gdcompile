@@ -1,8 +1,6 @@
-# Opens an issue when a workflow fails where no pull request shows it: on
-# main (after a merge, a release, a scheduled run) or on an automatic PR
-# (auto/*, which merges itself when green and otherwise stays open unseen).
-# The issue (label ci-failure) gets a comment on each new failure, and is
-# closed when the same workflow passes again there.
+# Opens an issue when one of the workflows below fails where no pull
+# request shows it (main, or an automatic auto/* PR), and closes it when the
+# workflow passes again: gdsuite's reusable alert-on-failure.yml.
 name: Alert on failure
 
 on:
@@ -19,49 +17,4 @@ concurrency:
 
 jobs:
   alert:
-    if: >-
-      (github.event.workflow_run.head_branch == github.event.repository.default_branch
-      && github.event.workflow_run.event != 'pull_request')
-      || startsWith(github.event.workflow_run.head_branch, 'auto/')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Open, update or close the issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          WORKFLOW: ${{ github.event.workflow_run.name }}
-          BRANCH: ${{ github.event.workflow_run.head_branch }}
-          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          URL: ${{ github.event.workflow_run.html_url }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          title="CI failing: ${WORKFLOW} on ${BRANCH}"
-          gh label create ci-failure --repo "$REPO" --color B60205 \
-            --description "A workflow fails on main or on an automatic PR" 2>/dev/null || true
-          issue=$(gh issue list -R "$REPO" --state open --label ci-failure --limit 100 \
-            --json number,title --jq ".[] | select(.title == \"${title}\") | .number" | head -n 1)
-          case "$CONCLUSION" in
-            failure|timed_out|startup_failure|cancelled)
-              # Jobs cancelled with no step ran never got a runner (GitHub's
-              # capacity, often macOS): a rerun fixes them, not the code.
-              jobs=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100" --jq '
-                .jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")
-                | "- \(.name): \(.conclusion)\(if .conclusion == "cancelled" and (.steps | length) == 0 then " (no runner picked it up: rerun it)" else "" end)"')
-              # A run cancelled on purpose (a newer push, by hand) is no alert.
-              if [ "$CONCLUSION" = cancelled ] && ! printf '%s' "$jobs" | grep -q 'no runner'; then
-                exit 0
-              fi
-              body=$(printf '%s failed on `%s` (%s).\n\n%s\n\n%s' "$WORKFLOW" "$BRANCH" "${SHA:0:7}" "$jobs" "$URL")
-              if [ -n "$issue" ]; then
-                gh issue comment "$issue" -R "$REPO" --body "$body"
-              else
-                gh issue create -R "$REPO" --title "$title" --label ci-failure --body "$body"
-              fi
-              ;;
-            success)
-              if [ -n "$issue" ]; then
-                gh issue close "$issue" -R "$REPO" --comment "Passes again: ${URL}"
-              fi
-              ;;
-          esac
+    uses: q-rault/gdsuite/.github/workflows/alert-on-failure.yml@main
