@@ -1,6 +1,6 @@
 # Cuts a release from the Actions tab: Actions > Cut release > Run workflow.
 # It bumps the version (scripts/release.py bump) and Cargo.lock,
-# runs the tests, commits `release: v<version>` to main, pushes the tag, then
+# runs the tests, merges `release: v<version>` into main through a PR, pushes the tag, then
 # starts Publish release (release.yml) on that tag (crates.io, archives,
 # GitHub release). A tag pushed with the default token starts no
 # workflow, hence the explicit `gh workflow run`. See PUBLISHING.md for how
@@ -31,6 +31,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
   actions: write
 
 concurrency:
@@ -121,23 +122,53 @@ jobs:
         if: steps.ci.outputs.passed == 'true'
         run: cargo check --all-targets --locked
 
-      - name: Commit, tag and push
+      - name: Commit, merge and tag
         if: ${{ !inputs.dry_run }}
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          base=$(git rev-parse HEAD)
           # Already at this version (Cut release run again after a failed
           # release, see PUBLISHING.md): tag main as it is.
           if git diff --quiet HEAD; then
             echo "Already at ${VERSION}: tagging main as it is"
+            sha="$base"
           else
+            # main only takes pull requests: the release commit goes through
+            # one, merged at once. Merged with the default token, it starts
+            # no CI, as the direct push did before.
             git commit -am "release: v${VERSION}"
+            branch="release/v${VERSION}"
+            git push -f origin "HEAD:refs/heads/${branch}"
+            pr=$(gh pr create --base main --head "$branch" --title "release: v${VERSION}" \
+              --body "Opened and merged by [Cut release](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}).")
+            # If main moved since the checkout, stop: the release would hold
+            # commits this run did not test.
+            if [ "$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)" != "$base" ]; then
+              gh pr close "$pr" --delete-branch --comment "main moved during Cut release: run it again."
+              echo "::error::main moved since the checkout: run Cut release again"
+              exit 1
+            fi
+            for attempt in 1 2 3 4 5; do
+              if gh pr merge "$pr" --squash --delete-branch --match-head-commit "$(git rev-parse HEAD)" \
+                  --subject "release: v${VERSION}"; then
+                break
+              fi
+              [ "$attempt" = 5 ] && exit 1
+              sleep 5
+            done
+            sha=$(gh pr view "$pr" --json mergeCommit --jq .mergeCommit.oid)
+            git fetch -q origin main
+            if [ "$(git rev-parse "${sha}^")" != "$base" ]; then
+              echo "::error::main moved while the release PR was merged: ${sha} is not on top of ${base}. Check main, then run Cut release again (it tags main as it is)"
+              exit 1
+            fi
           fi
-          git tag -a "v${VERSION}" -m "gdcompile v${VERSION}"
-          # Atomic: if main moved since the checkout, neither the commit nor the tag lands.
-          git push --atomic origin HEAD:refs/heads/main "refs/tags/v${VERSION}"
+          git tag -a "v${VERSION}" -m "gdcompile v${VERSION}" "$sha"
+          git push origin "refs/tags/v${VERSION}"
 
       - name: Start the release workflow
         if: ${{ !inputs.dry_run }}
