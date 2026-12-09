@@ -725,6 +725,35 @@ fn fast_reports_compile_errors_as_godot_does() {
 }
 
 #[test]
+fn fast_reports_warnings_with_the_project_settings() {
+    let p = fast_project();
+    p.write(
+        "project.godot",
+        "config_version=5\n\n[application]\nconfig/name=\"t\"\n\n[debug]\n\ngdscript/warnings/unused_variable=2\ngdscript/warnings/integer_division=0\n",
+    );
+    let source =
+        "extends Node\n\n\nfunc f(amount: int) -> int:\n\tvar unused := 1\n\treturn 5 / 2\n";
+    p.write("warn.gd", source);
+    // Excluded by default, as in Godot.
+    p.write("addons/lib/warn.gd", source);
+    let run = run_fast(&p, &[".", "addons"]);
+    assert_reports(
+        &run,
+        "warn.gd:4: warning[unused-parameter]: The parameter \"amount\" is never used",
+    );
+    assert_reports(
+        &run,
+        "warn.gd:5: error[unused-variable]: The local variable \"unused\" is declared but never used",
+    );
+    assert!(!run.stdout.contains("integer-division"), "{}", run.stdout);
+    assert!(!run.stdout.contains("addons/"), "{}", run.stdout);
+
+    let run = run_fast(&p, &["--no-warnings"]);
+    assert!(!run.stdout.contains("unused-parameter"), "{}", run.stdout);
+    assert_reports(&run, "warn.gd:5: error[unused-variable]");
+}
+
+#[test]
 fn fast_reports_only_the_first_syntax_error_of_a_script() {
     let p = fast_project();
     p.write("bad.gd", "extends Node\nfunc f(:\nfunc g(:\n");
