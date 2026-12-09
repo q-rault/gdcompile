@@ -7,20 +7,28 @@
 //! - Missing files: a scene's or resource's `ext_resource`, a `load()` of a
 //!   literal path, an autoload or the main scene.
 //!
+//! - GDScript warnings, by gdanalyzer, with the project's warning settings:
+//!   a warning set to "error" is an error, as in Godot.
+//!
 //! It reports less than Godot, never an error Godot doesn't: what it misses
-//! (shader types, warnings...) is left to a full check.
+//! (shader types, some warnings...) is left to a full check.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use gdanalyzer::project::Project;
+use gdanalyzer::warning::Level;
 use regex::Regex;
 
 use crate::{Diagnostic, Severity};
 
 /// The Godot version whose analyzer and engine API gdanalyzer follows.
 pub(crate) const GODOT_VERSION: &str = "4.7.2";
+
+/// The warnings the full check reports only with --strict (as
+/// `unsafe-access`), which `--fast` doesn't take.
+const UNSAFE_ACCESS: [&str; 2] = ["UNSAFE_PROPERTY_ACCESS", "UNSAFE_METHOD_ACCESS"];
 
 /// Folders at the project root skipped unless named as a target, as in
 /// `checker.gd`.
@@ -61,6 +69,8 @@ pub(crate) fn check(root: &Path, targets: &[String]) -> (usize, Vec<Diagnostic>)
     }
 
     let project = Project::open(root);
+    let settings = project.warning_settings().clone();
+    let mut warning_errors = Vec::new();
     for path in &files.scripts {
         let res = res(path);
         let Some(source) = project.source(&res) else {
@@ -81,6 +91,26 @@ pub(crate) fn check(root: &Path, targets: &[String]) -> (usize, Vec<Diagnostic>)
                 &error.message,
                 Some("gdscript-error"),
             );
+        }
+        // Godot reports no warning for a script that doesn't parse.
+        if parsed && !settings.ignores_script(&res) {
+            for warning in &script.warnings {
+                let message = gdanalyzer::warning::message(warning.code, &warning.symbols);
+                let code = warning.code.to_ascii_lowercase().replace('_', "-");
+                let line = warning.start_line.max(0) as u32;
+                match settings.level(warning.code) {
+                    Level::Ignore => {}
+                    // After the analysis errors, as Godot pushes them.
+                    Level::Error => warning_errors.push((res.clone(), line, message, code)),
+                    // As the full check without --strict: unsafe accesses
+                    // are only reported on project classes, with --strict.
+                    Level::Warn if UNSAFE_ACCESS.contains(&warning.code) => {}
+                    Level::Warn => found.warn(&res, line, &message, &code),
+                }
+            }
+        }
+        for (file, line, message, code) in warning_errors.drain(..) {
+            found.add(&file, line, "gdscript", &message, Some(&code));
         }
         check_string_references(&res, &source, &resolver, &mut found);
     }
@@ -123,6 +153,21 @@ impl Found {
             rule: rule.into(),
             message: message.to_string(),
             code: code.map(Into::into),
+        });
+    }
+
+    /// A warning, kept as checker.gd keeps them: the first one of a line.
+    fn warn(&mut self, file: &str, line: u32, message: &str, code: &str) {
+        if !self.seen.insert(format!("{file}:{line}:gdscript-warning")) {
+            return;
+        }
+        self.diagnostics.push(Diagnostic {
+            file: file.to_string(),
+            line,
+            severity: Severity::Warning,
+            rule: "gdscript-warning".into(),
+            message: message.to_string(),
+            code: Some(code.into()),
         });
     }
 }

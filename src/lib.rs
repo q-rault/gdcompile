@@ -61,7 +61,7 @@ struct Cli {
     warnings_as_errors: bool,
     /// Check without Godot, with gdanalyzer and gdsyntax: milliseconds
     /// instead of seconds. Reports a subset of what Godot does: GDScript
-    /// errors, shader syntax errors and broken references, no warnings.
+    /// errors and warnings, shader syntax errors and broken references.
     #[arg(long, conflicts_with = "strict")]
     fast: bool,
     /// With `--fast`: check again each time a script, shader, scene,
@@ -192,7 +192,19 @@ fn check(cli: &Cli) -> Result<bool> {
     let root = project_root(&cli.project_root)?;
     if cli.fast {
         let targets = resolve_targets(&root, &cli.targets)?;
-        let (files_checked, diagnostics) = fast::check(&root, &targets);
+        let (files_checked, mut diagnostics) = fast::check(&root, &targets);
+        if cli.no_warnings {
+            diagnostics.retain(|d| d.severity != Severity::Warning);
+        }
+        // As the full check: a warning on a line with an error is left out.
+        let error_lines: std::collections::HashSet<(String, u32)> = diagnostics
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .map(|d| (d.file.clone(), d.line))
+            .collect();
+        diagnostics.retain(|d| {
+            d.severity == Severity::Error || !error_lines.contains(&(d.file.clone(), d.line))
+        });
         return report(
             cli,
             started,
