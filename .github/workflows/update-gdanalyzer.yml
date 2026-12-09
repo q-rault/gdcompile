@@ -1,0 +1,32 @@
+# Keeps one PR open that moves gdanalyzer to its latest release, on the
+# `auto/update-gdanalyzer` branch: gdsuite's reusable update-crate.yml.
+# gdanalyzer's Publish release starts it; it can also be run from the Actions tab.
+# merge-auto-prs.yml merges it once CI passes, and releases a patch when the
+# PR changed nothing but Cargo.toml and Cargo.lock (see PUBLISHING.md).
+name: Update gdanalyzer
+run-name: Update gdanalyzer${{ inputs.release && format(' after {0}', inputs.release) || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The gdanalyzer release that started this run (only names the run)
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-gdanalyzer
+  cancel-in-progress: false
+
+jobs:
+  update:
+    uses: q-rault/gdsuite/.github/workflows/update-crate.yml@main
+    with:
+      crate: gdanalyzer
+      release: ${{ inputs.release }}
+    secrets:
+      token: ${{ secrets.DEPENDENCY_PR_TOKEN }}
