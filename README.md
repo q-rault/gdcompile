@@ -21,7 +21,7 @@ Install [gdsuite](https://q-rault.github.io/gdsuite/), which includes gdcompile,
 cargo install gdcompile
 ```
 
-It needs Godot 4.5 or later, found through `--godot-exe`, `$GODOT_EXE`, or `godot` on the `PATH`. With `--fast`, it needs no Godot: the GDScript errors are found by [gdanalyzer](https://github.com/q-rault/gdanalyzer), a port of Godot's analyzer, shader syntax errors and broken references by [gdsyntax](https://github.com/q-rault/gdsyntax). The GDScript warnings follow the project's settings, as in Godot: a warning set to "error" is an error, and folders excluded by `debug/gdscript/warnings/directory_rules` report none. Shader type errors are left to the full check.
+It needs Godot 4.6 or 4.7 (4.5 still works but is deprecated), found through `--godot-exe`, `$GODOT_EXE`, or `godot` on the `PATH`. With `--fast`, it needs no Godot: the GDScript errors are found by [gdanalyzer](https://github.com/q-rault/gdanalyzer), a port of Godot's analyzer, shader syntax errors and broken references by [gdsyntax](https://github.com/q-rault/gdsyntax). The GDScript warnings follow the project's settings, as in Godot: a warning set to "error" is an error, and folders excluded by `debug/gdscript/warnings/directory_rules` report none. Shader type errors are left to the full check.
 
 ## Usage
 

@@ -52,6 +52,7 @@ jobs:
         include:
           - os: ubuntu-latest
             godot: '4.6.2'
+          # Deprecated: still works, with a warning.
           - os: ubuntu-latest
             godot: '4.5.1'
     steps:
