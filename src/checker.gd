@@ -25,7 +25,7 @@ const RESOURCE_EXTENSIONS: Array[String] = ["tscn", "tres", "scn", "res"]
 const UNSAFE_MARKER: String = "may be present on a subtype"
 # Godot's warning messages, with the name of the warning each one comes from
 # (debug/gdscript/warnings/<name>), in kebab-case. Godot reports a warning by its
-# message only, so this is how a finding gets its code. Taken from Godot 4.7; a
+# message only, so this is how a finding gets its code. Taken from Godot 4.8; a
 # message from another version that matches none is reported without a code.
 const WARNING_MESSAGES: Array[Array] = [
 	["unassigned-variable", "The variable \"%s\" is used before being assigned a value."],
@@ -77,6 +77,7 @@ const WARNING_MESSAGES: Array[Array] = [
 	["native-method-override", "The method \"%s()\" overrides a method from native class \"%s\". This won't be called by the engine and may not work as expected."],
 	["get-node-default-without-onready", "The default value uses \"%s\" which won't return nodes in the scene tree before \"_ready()\" is called. Use the \"@onready\" annotation to solve this."],
 	["onready-with-export", "\"@onready\" will set the default value after \"@export\" takes effect and will override it."],
+	["onready-with-cast", "\"as\" will silently return \"null\" if the type of \"%s\" is wrong. Prefer assigning the node directly to an explicitly typed variable to get an error in such cases."],
 ]
 
 

@@ -26,7 +26,7 @@ const SCHEMA_VERSION: u32 = 1;
 const EXIT_PROBLEMS: u8 = 1;
 const EXIT_TOOL_FAILURE: u8 = 2;
 const MINIMUM_GODOT: (u32, u32) = (4, 5);
-/// Godot 4.5 still works, with a warning: gdcompile is tested on 4.6 and 4.7.
+/// Godot 4.5 still works, with a warning: gdcompile is tested on 4.6, 4.7 and 4.8.
 const SUPPORTED_GODOT: (u32, u32) = (4, 6);
 /// Marks an override.cfg, or the part of one, that gdtypecheck 0.2.5 and earlier wrote.
 const OVERRIDE_MARKER: &str = "; gdtypecheck temporary settings, safe to delete";
@@ -46,7 +46,7 @@ struct Cli {
     /// Godot project to check.
     #[arg(long, default_value = ".")]
     project_root: PathBuf,
-    /// Godot 4.6 or 4.7 executable (4.5 is deprecated). Defaults to $GODOT_EXE, then godot on the PATH.
+    /// Godot 4.6, 4.7 or 4.8 executable (4.5 is deprecated). Defaults to $GODOT_EXE, then godot on the PATH.
     #[arg(long)]
     godot_exe: Option<PathBuf>,
     #[arg(long, value_enum, default_value_t = Format::Text)]
@@ -481,7 +481,7 @@ fn godot_version(godot: &Path) -> Result<String> {
     }
     if is_deprecated(&version) {
         eprintln!(
-            "gdcompile: warning: Godot {version} is deprecated: gdcompile is tested on Godot 4.6 and 4.7, and a later version will require {}.{}",
+            "gdcompile: warning: Godot {version} is deprecated: gdcompile is tested on Godot 4.6, 4.7 and 4.8, and a later version will require {}.{}",
             SUPPORTED_GODOT.0, SUPPORTED_GODOT.1
         );
     }

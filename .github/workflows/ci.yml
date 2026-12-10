@@ -48,8 +48,10 @@ jobs:
         # macOS runners are scarce: a pull request doesn't wait for one. macOS
         # runs on main (push), right after the merge.
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
-        godot: ['4.7']
+        godot: ['4.8']
         include:
+          - os: ubuntu-latest
+            godot: '4.7.2'
           - os: ubuntu-latest
             godot: '4.6.2'
           # Deprecated: still works, with a warning.
