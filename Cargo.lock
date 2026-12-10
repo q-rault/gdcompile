@@ -153,7 +153,7 @@ version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34497b21a34affb10506a992ca62bde69c1749fd9db573b87925a013b1b21850"
 dependencies = [
- "gdsyntax 0.3.0",
+ "gdsyntax",
  "serde_json",
  "unicode-security",
 ]
@@ -165,22 +165,13 @@ dependencies = [
  "anyhow",
  "clap",
  "gdanalyzer",
- "gdsyntax 0.2.0",
+ "gdsyntax",
  "regex",
  "serde",
  "serde_json",
  "tempfile",
  "walkdir",
  "which",
-]
-
-[[package]]
-name = "gdsyntax"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b93504948178b4645b38afa0556f58d0ef3605d057e6514b31f86f5a4b24fd5"
-dependencies = [
- "rowan",
 ]
 
 [[package]]
