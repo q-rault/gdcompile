@@ -39,24 +39,28 @@ jobs:
       - name: clippy (macOS)
         run: cargo clippy --all-targets --locked --target aarch64-apple-darwin -- -D warnings
 
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.versions.outputs.matrix }}
+    steps:
+      # The Godot versions GDSuite supports, from gdsuite's godot-versions.json:
+      # every one on Linux, the latest on Windows (and macOS on main: macOS
+      # runners are scarce, a pull request doesn't wait for one).
+      - id: versions
+        uses: q-rault/gdsuite/.github/actions/godot-versions@main
+        with:
+          latest-on: ${{ github.event_name == 'pull_request' && '["windows-latest"]' || '["windows-latest", "macos-latest"]' }}
+          # Deprecated versions: still work, with a warning.
+          deprecated: 'true'
+
   test:
     name: ${{ matrix.os }} / Godot ${{ matrix.godot }}
+    needs: versions
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        # macOS runners are scarce: a pull request doesn't wait for one. macOS
-        # runs on main (push), right after the merge.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
-        godot: ['4.8']
-        include:
-          - os: ubuntu-latest
-            godot: '4.7.2'
-          - os: ubuntu-latest
-            godot: '4.6.2'
-          # Deprecated: still works, with a warning.
-          - os: ubuntu-latest
-            godot: '4.5.1'
+      matrix: ${{ fromJSON(needs.versions.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v5
       # The runner's own Rust, not the latest stable: updating it costs 5-20s
