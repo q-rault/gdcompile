@@ -66,6 +66,12 @@ struct Cli {
     /// errors and warnings, shader syntax errors and broken references.
     #[arg(long, conflicts_with = "strict")]
     fast: bool,
+    /// Check with gdanalyzer first, then with Godot only the scripts it
+    /// can't fully judge (an expression of a type it doesn't know) and the
+    /// shaders. Godot doesn't start when there are none. Reports what the
+    /// full check does, but `--strict`'s warnings.
+    #[arg(long, conflicts_with_all = ["strict", "fast"])]
+    hybrid: bool,
     /// With `--fast`: check again each time a script, shader, scene,
     /// resource or `project.godot` changes, until stopped (Ctrl+C).
     #[arg(long, requires = "fast")]
@@ -120,7 +126,9 @@ struct Report<'a> {
     tool_version: &'a str,
     /// With `--fast`, the Godot version whose analyzer gdanalyzer follows.
     godot_version: &'a str,
-    /// What checked the scripts: `godot`, or `gdanalyzer` with `--fast`.
+    /// What checked the scripts: `godot`, `gdanalyzer` with `--fast` (or
+    /// `--hybrid` when Godot wasn't needed), `gdanalyzer+godot` with
+    /// `--hybrid`.
     checked_by: &'a str,
     ok: bool,
     files_checked: usize,
@@ -195,18 +203,7 @@ fn check(cli: &Cli) -> Result<bool> {
     if cli.fast {
         let targets = resolve_targets(&root, &cli.targets)?;
         let (files_checked, mut diagnostics) = fast::check(&root, &targets);
-        if cli.no_warnings {
-            diagnostics.retain(|d| d.severity != Severity::Warning);
-        }
-        // As the full check: a warning on a line with an error is left out.
-        let error_lines: std::collections::HashSet<(String, u32)> = diagnostics
-            .iter()
-            .filter(|d| d.severity == Severity::Error)
-            .map(|d| (d.file.clone(), d.line))
-            .collect();
-        diagnostics.retain(|d| {
-            d.severity == Severity::Error || !error_lines.contains(&(d.file.clone(), d.line))
-        });
+        keep_like_godot(cli, &mut diagnostics);
         return report(
             cli,
             started,
@@ -216,9 +213,73 @@ fn check(cli: &Cli) -> Result<bool> {
             diagnostics,
         );
     }
+    if cli.hybrid {
+        let targets = resolve_targets(&root, &cli.targets)?;
+        let checked = fast::check_judging(&root, &targets);
+        let mut diagnostics = checked.diagnostics;
+        keep_like_godot(cli, &mut diagnostics);
+        if checked.uncertain.is_empty() {
+            return report(
+                cli,
+                started,
+                fast::GODOT_VERSION,
+                "gdanalyzer",
+                checked.files_checked,
+                diagnostics,
+            );
+        }
+        // Godot's word replaces gdanalyzer's on what it checks again.
+        diagnostics.retain(|d| !checked.uncertain.contains(&d.file));
+        let (godot_version, _, found) = godot_check(cli, &root, &checked.uncertain)?;
+        diagnostics.extend(found);
+        return report(
+            cli,
+            started,
+            &godot_version,
+            "gdanalyzer+godot",
+            checked.files_checked,
+            diagnostics,
+        );
+    }
+    let targets = resolve_targets(&root, &cli.targets)?;
+    let (godot_version, files_checked, diagnostics) = godot_check(cli, &root, &targets)?;
+    report(
+        cli,
+        started,
+        &godot_version,
+        "godot",
+        files_checked,
+        diagnostics,
+    )
+}
+
+/// What `--fast` keeps, as the full check: warnings only without
+/// `--no-warnings`, and none on a line with an error.
+fn keep_like_godot(cli: &Cli, diagnostics: &mut Vec<Diagnostic>) {
+    if cli.no_warnings {
+        diagnostics.retain(|d| d.severity != Severity::Warning);
+    }
+    let error_lines: std::collections::HashSet<(String, u32)> = diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .map(|d| (d.file.clone(), d.line))
+        .collect();
+    diagnostics.retain(|d| {
+        d.severity == Severity::Error || !error_lines.contains(&(d.file.clone(), d.line))
+    });
+}
+
+/// Checks `targets` with Godot: its version, the number of scripts checked
+/// and what it found.
+fn godot_check(
+    cli: &Cli,
+    root: &Path,
+    targets: &[String],
+) -> Result<(String, usize, Vec<Diagnostic>)> {
+    let root = root.to_path_buf();
+    let targets = targets.to_vec();
     let godot = resolve_godot(cli.godot_exe.as_deref())?;
     let godot_version = godot_version(&godot)?;
-    let targets = resolve_targets(&root, &cli.targets)?;
     let timeout = Duration::from_secs(cli.timeout);
     remove_leftover_override(&root)?;
     refresh_class_cache_if_stale(&godot, &root, timeout)?;
@@ -242,15 +303,7 @@ fn check(cli: &Cli) -> Result<bool> {
         let warnings: Vec<Diagnostic> = warnings.into_iter().filter(is_new).collect();
         diagnostics.extend(warnings);
     }
-
-    report(
-        cli,
-        started,
-        &godot_version,
-        "godot",
-        first.files_checked,
-        diagnostics,
-    )
+    Ok((godot_version, first.files_checked, diagnostics))
 }
 
 /// Prints the findings in the chosen format and returns whether the project passed.
@@ -391,10 +444,10 @@ fn print_text(report: &Report) {
         }
     }
     let files = report.files_checked;
-    let scope = if report.checked_by == "gdanalyzer" {
-        ", fast: without Godot"
-    } else {
-        ""
+    let scope = match report.checked_by {
+        "gdanalyzer" => ", fast: without Godot",
+        "gdanalyzer+godot" => ", hybrid: Godot checked what gdanalyzer couldn't",
+        _ => "",
     };
     if report.errors == 0 && report.warnings == 0 {
         println!("gdcompile: ok ({files} scripts{scope})");

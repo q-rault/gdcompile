@@ -23,6 +23,7 @@ default is the whole project.
 | `--no-warnings` | off | Don't report warnings; about twice as fast |
 | `--warnings-as-errors` | off | Exit with `1` when there are warnings |
 | `--fast` | off | Check GDScript errors without Godot, in milliseconds (see below). Can't be combined with `--strict` |
+| `--hybrid` | off | `--fast` first, then Godot only for what gdanalyzer can't fully judge (see below). Can't be combined with `--strict` or `--fast` |
 | `--timeout <SECONDS>` | `300` | Time to wait for each Godot run |
 | `-V, --version` | | Print the version |
 
@@ -55,4 +56,16 @@ in a terminal next to your editor.
 It reports less than Godot, never more: an error it finds is one Godot
 reports too, but code it can't type yet (autoloads used as types, scenes
 and other resources) is left unchecked. Run gdcompile without `--fast`, in
-CI for example, for the full check.
+CI for example, for the full check, or with `--hybrid`.
+
+## `--hybrid`: Godot only where it's needed
+
+`--hybrid` checks the project as `--fast` does, then asks Godot about what
+gdanalyzer can't fully judge: the scripts where an expression has a type it
+doesn't know (it checks nothing that involves one), and the shaders (`--fast`
+checks only their syntax). For those, Godot's findings replace gdanalyzer's.
+When there are none, Godot doesn't start at all.
+
+It reports what the full check reports, `--strict`'s warnings aside, in less
+time on a project gdanalyzer types well. The JSON report has `"checked_by":
+"gdanalyzer+godot"` when Godot ran, `"gdanalyzer"` when it didn't.
