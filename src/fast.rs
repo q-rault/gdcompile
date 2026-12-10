@@ -47,6 +47,24 @@ struct Files {
 
 /// Returns how many scripts were checked, and the problems found.
 pub(crate) fn check(root: &Path, targets: &[String]) -> (usize, Vec<Diagnostic>) {
+    let checked = check_judging(root, targets);
+    (checked.files_checked, checked.diagnostics)
+}
+
+/// What [`check_judging`] found.
+pub(crate) struct Checked {
+    pub files_checked: usize,
+    pub diagnostics: Vec<Diagnostic>,
+    /// The `res://` paths of what gdanalyzer and gdsyntax can't fully judge:
+    /// scripts with an expression of a type gdanalyzer doesn't know (it
+    /// checks nothing that involves one), and shaders (only their syntax is
+    /// checked). `--hybrid` asks Godot about these.
+    pub uncertain: Vec<String>,
+}
+
+/// [`check`], also telling what it can't fully judge.
+pub(crate) fn check_judging(root: &Path, targets: &[String]) -> Checked {
+    let mut uncertain = Vec::new();
     let mut files = Files::default();
     for target in targets {
         let relative = target.strip_prefix("res://").unwrap_or(target);
@@ -66,6 +84,7 @@ pub(crate) fn check(root: &Path, targets: &[String]) -> (usize, Vec<Diagnostic>)
     // Before the scripts, as in checker.gd.
     for path in &files.shaders {
         check_shader(path, &res(path), &resolver, &mut found);
+        uncertain.push(res(path));
     }
 
     let project = Project::open(root);
@@ -77,6 +96,10 @@ pub(crate) fn check(root: &Path, targets: &[String]) -> (usize, Vec<Diagnostic>)
             continue;
         };
         let (script, parsed) = project.analyze_source(&source, &res);
+        // A script that doesn't parse gets the same first error from Godot.
+        if parsed && has_unknown_types(&script) {
+            uncertain.push(res.clone());
+        }
         // Godot's loader prints a script's first syntax error only.
         let errors = if parsed {
             &script.errors[..]
@@ -124,7 +147,32 @@ pub(crate) fn check(root: &Path, targets: &[String]) -> (usize, Vec<Diagnostic>)
     }
 
     // Scripts only, as checker.gd counts.
-    (files.scripts.len(), found.diagnostics)
+    Checked {
+        files_checked: files.scripts.len(),
+        diagnostics: found.diagnostics,
+        uncertain,
+    }
+}
+
+/// Whether an expression of the script has a type gdanalyzer doesn't know,
+/// so it may have skipped a check Godot makes. A method call's callee
+/// (`$Music.play`) doesn't count: neither Godot nor gdanalyzer types it,
+/// the call is.
+fn has_unknown_types(script: &gdanalyzer::script::ParsedScript) -> bool {
+    let nodes = &script.tree.nodes;
+    let callees: HashSet<u32> = nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            gdanalyzer::ast::Kind::Call {
+                callee: Some(callee),
+                ..
+            } => Some(callee.0),
+            _ => None,
+        })
+        .collect();
+    nodes.iter().enumerate().any(|(index, n)| {
+        n.is_expression() && n.datatype.unknown && !callees.contains(&(index as u32))
+    })
 }
 
 /// The problems found, kept as checker.gd keeps them: Godot often explains

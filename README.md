@@ -32,6 +32,7 @@ gdcompile --strict            # also check members of your own classes
 gdcompile --format json       # for tools and agents
 gdcompile --format sarif      # for GitHub code scanning
 gdcompile --fast              # without Godot, in milliseconds: errors, warnings and broken references
+gdcompile --hybrid            # --fast, then Godot only for the scripts gdanalyzer can't fully judge
 ```
 
 | Exit code | Meaning |

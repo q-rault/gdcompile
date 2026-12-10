@@ -673,6 +673,67 @@ fn run_fast(p: &Project, args: &[&str]) -> Run {
 }
 
 #[test]
+fn hybrid_needs_no_godot_when_gdanalyzer_judges_every_script() {
+    let p = fast_project();
+    p.write("user.gd", "extends Node\n\n\nfunc f() -> void:\n\tvar p := Player.new()\n\tp.hit(1)\n\tp.queue_free()\n");
+    let run = run_in_without_godot(&p, &["--hybrid"]);
+    assert_clean(&run);
+    assert!(run.stdout.contains("fast: without Godot"), "{}", run.stdout);
+    p.write(
+        "bad.gd",
+        "extends Node\nfunc f() -> int:\n\treturn \"text\"\n",
+    );
+    let run = run_in_without_godot(&p, &["--hybrid"]);
+    assert_reports(
+        &run,
+        "bad.gd:3: error[gdscript-error]: Cannot return a value of type \"String\" as \"int\".",
+    );
+}
+
+#[test]
+fn hybrid_asks_godot_about_what_gdanalyzer_cant_judge() {
+    let Some(p) = Project::new() else { return };
+    p.write("player.gd", PLAYER);
+    // gdanalyzer doesn't type this assignment yet: Godot checks the script.
+    p.write(
+        "a.gd",
+        "extends Node\n\n\nfunc _ready() -> void:\n\tprocess_mode = Node.PROCESS_MODE_ALWAYS\n\tvar x: int = \"text\"\n\tprint(x)\n",
+    );
+    let run = p.run(&["--hybrid"]);
+    assert_reports(&run, "a.gd:6: error[gdscript-error]");
+    assert!(
+        run.stdout.contains("hybrid: Godot checked"),
+        "{}",
+        run.stdout
+    );
+    let run = run_in_without_godot(&p, &["--hybrid"]);
+    assert_eq!(run.code, 2, "{}\n{}", run.stdout, run.stderr);
+}
+
+#[test]
+fn hybrid_and_fast_cannot_be_combined() {
+    let p = fast_project();
+    let run = run_in_without_godot(&p, &["--hybrid", "--fast"]);
+    assert_eq!(run.code, 2, "{}", run.stderr);
+}
+
+/// Runs gdcompile with no Godot to be found.
+fn run_in_without_godot(p: &Project, args: &[&str]) -> Run {
+    let output: Output = Command::new(env!("CARGO_BIN_EXE_gdcompile"))
+        .current_dir(&p.root)
+        .args(args)
+        .env("GODOT_EXE", "/no/godot/here")
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    Run {
+        code: output.status.code().unwrap_or(-1),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    }
+}
+
+#[test]
 fn fast_passes_a_correct_project_without_godot() {
     let p = fast_project();
     p.write("user.gd", "extends Node\n\n\nfunc f() -> void:\n\tvar p := Player.new()\n\tp.hit(1)\n\tp.queue_free()\n");
