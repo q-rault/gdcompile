@@ -24,7 +24,7 @@ use regex::Regex;
 use crate::{Diagnostic, Severity};
 
 /// The Godot version whose analyzer and engine API gdanalyzer follows.
-pub(crate) const GODOT_VERSION: &str = "4.7.2";
+pub(crate) const GODOT_VERSION: &str = "4.8";
 
 /// The warnings the full check reports only with --strict (as
 /// `unsafe-access`), which `--fast` doesn't take.
