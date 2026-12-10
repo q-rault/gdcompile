@@ -66,6 +66,12 @@ doesn't know (it checks nothing that involves one), and the shaders (`--fast`
 checks only their syntax). For those, Godot's findings replace gdanalyzer's.
 When there are none, Godot doesn't start at all.
 
-It reports what the full check reports, `--strict`'s warnings aside, in less
-time on a project gdanalyzer types well. The JSON report has `"checked_by":
-"gdanalyzer+godot"` when Godot ran, `"gdanalyzer"` when it didn't.
+It is close to the full check, `--strict`'s warnings aside, in less time on
+a project gdanalyzer types well. In a script it types completely, it can
+still miss an error from a check gdanalyzer doesn't port yet: on gdanalyzer's
+corpus with one mistake put in each project, 5 of 782 projects kept an error
+only Godot found; 308 were checked without starting Godot, and the whole
+corpus took 184 s instead of 258 s. Keep the full check in CI.
+
+The JSON report has `"checked_by": "gdanalyzer+godot"` when Godot ran,
+`"gdanalyzer"` when it didn't.

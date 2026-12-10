@@ -68,8 +68,8 @@ struct Cli {
     fast: bool,
     /// Check with gdanalyzer first, then with Godot only the scripts it
     /// can't fully judge (an expression of a type it doesn't know) and the
-    /// shaders. Godot doesn't start when there are none. Reports what the
-    /// full check does, but `--strict`'s warnings.
+    /// shaders. Godot doesn't start when there are none. Close to the full
+    /// check, `--strict`'s warnings aside; keep the full check in CI.
     #[arg(long, conflicts_with_all = ["strict", "fast"])]
     hybrid: bool,
     /// With `--fast`: check again each time a script, shader, scene,
