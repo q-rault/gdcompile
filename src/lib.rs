@@ -35,6 +35,16 @@ const UNSAFE_ACCESS_SETTINGS: [&str; 2] = [
     "debug/gdscript/warnings/unsafe_property_access",
 ];
 
+/// The warnings of Godot 4.8's linter, which only runs on a script the
+/// analyzer found no error in: the warnings pass, which turns warnings into
+/// errors, would hide these behind any other warning of the script.
+const LINTER_SETTINGS: [&str; 2] = [
+    "debug/gdscript/warnings/confusable_identifier",
+    "debug/gdscript/warnings/onready_with_cast",
+];
+/// The first Godot with the linter.
+const LINTER_GODOT: (u32, u32) = (4, 8);
+
 #[derive(Debug, Parser)]
 #[command(
     name = "gdcompile",
@@ -286,14 +296,36 @@ fn godot_check(
 
     let workspace = Workspace::create()?;
     let whole_project = targets == ["res://"];
-    let first = workspace.run_pass(&godot, &root, &targets, whole_project, &[], timeout)?;
+    let first = workspace.run_pass(
+        &godot,
+        &root,
+        &targets,
+        whole_project,
+        &[],
+        "errors",
+        timeout,
+    )?;
     let mut diagnostics = first.diagnostics;
 
     if cli.strict || !cli.no_warnings {
-        let mut settings = first.warning_settings;
+        let (linter, mut settings): (Vec<String>, Vec<String>) =
+            first.warning_settings.into_iter().partition(|setting| {
+                major_minor(&godot_version) >= LINTER_GODOT
+                    && LINTER_SETTINGS.contains(&setting.as_str())
+            });
         settings.extend(UNSAFE_ACCESS_SETTINGS.map(String::from));
-        let second = workspace.run_pass(&godot, &root, &targets, false, &settings, timeout)?;
-        let warnings = select_warnings(second.diagnostics, cli);
+        let second = workspace.run_pass(
+            &godot, &root, &targets, false, &settings, "warnings", timeout,
+        )?;
+        let mut found = second.diagnostics;
+        if !linter.is_empty() {
+            // Alone, so that the analyzer's warnings, still warnings, let the
+            // linter run, as in the editor.
+            let third =
+                workspace.run_pass(&godot, &root, &targets, false, &linter, "linter", timeout)?;
+            found.extend(third.diagnostics);
+        }
+        let warnings = select_warnings(found, cli);
         // What the project already treats as an error shows up in both passes.
         let is_new = |warning: &Diagnostic| {
             !diagnostics
@@ -701,8 +733,10 @@ impl Workspace {
         Ok(Self { dir, checker })
     }
 
-    /// One Godot run. Without `warnings`, it reports errors; with them, what
-    /// Godot reports once these warning settings are errors.
+    /// One Godot run, its files named after `name`. Without `warnings`, it
+    /// reports errors; with them, what Godot reports once these warning
+    /// settings are errors.
+    #[allow(clippy::too_many_arguments)]
     fn run_pass(
         &self,
         godot: &Path,
@@ -710,6 +744,7 @@ impl Workspace {
         targets: &[String],
         whole_project: bool,
         warnings: &[String],
+        name: &str,
         timeout: Duration,
     ) -> Result<PassResult> {
         let pass = if warnings.is_empty() {
@@ -717,9 +752,9 @@ impl Workspace {
         } else {
             "warnings"
         };
-        let result_path = self.dir.join(format!("{pass}.json"));
-        let log_path = self.dir.join(format!("{pass}.log"));
-        let request_path = self.dir.join(format!("{pass}.request.json"));
+        let result_path = self.dir.join(format!("{name}.json"));
+        let log_path = self.dir.join(format!("{name}.log"));
+        let request_path = self.dir.join(format!("{name}.request.json"));
         let request = serde_json::json!({
             "targets": targets,
             "pass": pass,

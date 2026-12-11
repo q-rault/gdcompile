@@ -436,6 +436,30 @@ fn warnings_the_project_made_errors_fail_the_check() {
     );
 }
 
+#[test]
+fn linter_warnings_show_beside_other_warnings() {
+    let p = project!();
+    // Godot 4.8's linter: it only runs where the analyzer found no error.
+    if !godot_at_least(4, 8) {
+        return;
+    }
+    p.write(
+        "main.tscn",
+        "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://cast.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Timer\" type=\"Timer\" parent=\".\"]\n",
+    );
+    p.write(
+        "cast.gd",
+        "extends Node\n@onready var timer := $Timer as Timer\nfunc f() -> void:\n\tvar unused := 1\n",
+    );
+    let run = p.run(&[]);
+    for expected in [
+        "cast.gd:2: warning[onready-with-cast]",
+        "cast.gd:4: warning[unused-variable]",
+    ] {
+        assert!(run.stdout.contains(expected), "{expected}\n{}", run.stdout);
+    }
+}
+
 /// Project settings apply to the checker script too, so it has to compile under the
 /// strictest of them.
 #[test]
