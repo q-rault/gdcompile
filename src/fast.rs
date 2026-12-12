@@ -89,6 +89,9 @@ pub(crate) fn check_judging(root: &Path, targets: &[String]) -> Checked {
 
     let project = Project::open(root);
     let settings = project.warning_settings().clone();
+    // The full check runs Godot 4.8's linter in a pass of its own, which
+    // keeps the first of its warnings on a line beside the other passes'.
+    let has_linter = project.godot_version() >= gdanalyzer::engine::GodotVersion::V4_8;
     let mut warning_errors = Vec::new();
     for path in &files.scripts {
         let res = res(path);
@@ -128,7 +131,12 @@ pub(crate) fn check_judging(root: &Path, targets: &[String]) -> Checked {
                     // As the full check without --strict: unsafe accesses
                     // are only reported on project classes, with --strict.
                     Level::Warn if UNSAFE_ACCESS.contains(&warning.code) => {}
-                    Level::Warn => found.warn(&res, line, &message, &code),
+                    Level::Warn => {
+                        let setting = format!("debug/gdscript/warnings/{}", code.replace('-', "_"));
+                        let linter =
+                            has_linter && crate::LINTER_SETTINGS.contains(&setting.as_str());
+                        found.warn(&res, line, &message, &code, linter);
+                    }
                 }
             }
         }
@@ -204,9 +212,14 @@ impl Found {
         });
     }
 
-    /// A warning, kept as checker.gd keeps them: the first one of a line.
-    fn warn(&mut self, file: &str, line: u32, message: &str, code: &str) {
-        if !self.seen.insert(format!("{file}:{line}:gdscript-warning")) {
+    /// A warning, kept as checker.gd keeps them: the first one of a line,
+    /// in each pass of the full check (`linter`: Godot 4.8's linter pass).
+    fn warn(&mut self, file: &str, line: u32, message: &str, code: &str, linter: bool) {
+        let pass = if linter { ":linter" } else { "" };
+        if !self
+            .seen
+            .insert(format!("{file}:{line}:gdscript-warning{pass}"))
+        {
             return;
         }
         self.diagnostics.push(Diagnostic {

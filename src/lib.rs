@@ -38,7 +38,7 @@ const UNSAFE_ACCESS_SETTINGS: [&str; 2] = [
 /// The warnings of Godot 4.8's linter, which only runs on a script the
 /// analyzer found no error in: the warnings pass, which turns warnings into
 /// errors, would hide these behind any other warning of the script.
-const LINTER_SETTINGS: [&str; 2] = [
+pub(crate) const LINTER_SETTINGS: [&str; 2] = [
     "debug/gdscript/warnings/confusable_identifier",
     "debug/gdscript/warnings/onready_with_cast",
 ];

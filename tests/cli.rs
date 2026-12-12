@@ -839,6 +839,36 @@ fn fast_reports_warnings_with_the_project_settings() {
 }
 
 #[test]
+fn fast_keeps_a_linter_warning_beside_another_on_its_line() {
+    // Godot 4.8's linter runs in a pass of its own in the full check: its
+    // warning shows beside another warning of the same line.
+    let p = fast_project();
+    let settings = "\n[debug]\n\ngdscript/warnings/inferred_declaration=1\n";
+    let source = "extends Node\n\n@onready var label := $Label as Label\n";
+    p.write("onready.gd", source);
+    for (features, both) in [("4.8", true), ("4.7", false)] {
+        p.write(
+            "project.godot",
+            &format!("config_version=5\n\n[application]\nconfig/name=\"t\"\nconfig/features=PackedStringArray(\"{features}\")\n{settings}"),
+        );
+        let run = run_fast(&p, &[]);
+        assert!(
+            run.stdout
+                .contains("onready.gd:3: warning[inferred-declaration]"),
+            "{}",
+            run.stdout
+        );
+        assert_eq!(
+            run.stdout
+                .contains("onready.gd:3: warning[onready-with-cast]"),
+            both,
+            "{features}: {}",
+            run.stdout
+        );
+    }
+}
+
+#[test]
 fn fast_reports_only_the_first_syntax_error_of_a_script() {
     let p = fast_project();
     p.write("bad.gd", "extends Node\nfunc f(:\nfunc g(:\n");
