@@ -91,7 +91,7 @@ pub(crate) fn check_judging(root: &Path, targets: &[String]) -> Checked {
     let settings = project.warning_settings().clone();
     // The full check runs Godot 4.8's linter in a pass of its own, which
     // keeps the first of its warnings on a line beside the other passes'.
-    let has_linter = project.godot_version() >= gdanalyzer::engine::GodotVersion::V4_8;
+    let has_linter = project.godot_version().rules().linter_pass;
     let mut warning_errors = Vec::new();
     for path in &files.scripts {
         let res = res(path);

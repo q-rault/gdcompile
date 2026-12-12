@@ -718,13 +718,19 @@ fn hybrid_needs_no_godot_when_gdanalyzer_judges_every_script() {
 fn hybrid_asks_godot_about_what_gdanalyzer_cant_judge() {
     let Some(p) = Project::new() else { return };
     p.write("player.gd", PLAYER);
-    // gdanalyzer doesn't type this assignment yet: Godot checks the script.
+    // gdanalyzer judges the script; Godot checks the shader, which only it
+    // compiles.
     p.write(
         "a.gd",
         "extends Node\n\n\nfunc _ready() -> void:\n\tprocess_mode = Node.PROCESS_MODE_ALWAYS\n\tvar x: int = \"text\"\n\tprint(x)\n",
     );
+    p.write(
+        "bad.gdshader",
+        "shader_type canvas_item;\n\nvoid fragment() {\n\tCOLOR = vec2(1.0);\n}\n",
+    );
     let run = p.run(&["--hybrid"]);
     assert_reports(&run, "a.gd:6: error[gdscript-error]");
+    assert_reports(&run, "bad.gdshader:4: error[shader-error]");
     assert!(
         run.stdout.contains("hybrid: Godot checked"),
         "{}",
