@@ -166,6 +166,7 @@ func _init() -> void:
 	if not report_warnings:
 		_check_string_references(scripts)
 		_check_resources(resources)
+		_check_connections(resources)
 		if request["whole_project"]:
 			_check_project_settings()
 
@@ -369,6 +370,74 @@ func _check_resources(resources: Array[String]) -> void:
 				continue
 			if target != "" and not _resource_exists(target):
 				_add(path, 0, "error", "missing-resource", "references \"%s\", which does not exist" % target)
+
+
+# A scene's signals connected to a method their target node doesn't have.
+# Only nodes the scene declares count, with their own script file or type,
+# as in fast.rs.
+func _check_connections(resources: Array[String]) -> void:
+	for path: String in resources:
+		if path.get_extension() != "tscn":
+			continue
+		var scene: PackedScene = ResourceLoader.load(path) as PackedScene
+		if scene == null:
+			continue
+		var state: SceneState = scene.get_state()
+		var lines: PackedStringArray = FileAccess.get_file_as_string(path).split("\n")
+		for index: int in state.get_connection_count():
+			var to: String = str(state.get_connection_target(index))
+			var method: String = str(state.get_connection_method(index))
+			var has: Variant = _node_has_method(state, to, method)
+			if has is bool and has == false:
+				var signal_name: String = str(state.get_connection_signal(index))
+				var node: String = "the scene's root" if to == "." else "\"%s\"" % to
+				_add(path, _connection_line(lines, signal_name, to, method), "warning", "missing-method",
+					"the signal \"%s\" is connected to the method \"%s\" of %s, which doesn't have it"
+					% [signal_name, method, node])
+
+
+# Whether the node at `node_path` in `state` has `method`, or null when the
+# scene doesn't say what the node is.
+func _node_has_method(state: SceneState, node_path: String, method: String) -> Variant:
+	for node: int in state.get_node_count():
+		if _scene_path(state.get_node_path(node)) != _scene_path(node_path):
+			continue
+		var script: Script = null
+		for property: int in state.get_node_property_count(node):
+			if state.get_node_property_name(node, property) == &"script":
+				var value: Variant = state.get_node_property_value(node, property)
+				if value is Script:
+					script = value
+		if script != null:
+			if "::" in script.resource_path or not script.can_instantiate():
+				return null
+			for info: Dictionary in script.get_script_method_list():
+				if info["name"] == method:
+					return true
+			return ClassDB.class_has_method(script.get_instance_base_type(), method)
+		if state.get_node_instance(node) != null:
+			return null
+		var type: String = str(state.get_node_type(node))
+		if type == "" or not ClassDB.class_exists(type):
+			return null
+		return ClassDB.class_has_method(type, method)
+	return null
+
+
+# A node's path in its scene, as the .tscn writes it: "." for the root.
+func _scene_path(path: Variant) -> String:
+	var text: String = str(path)
+	return text.trim_prefix("./") if text != "." else text
+
+
+# The line of the [connection] of `signal_name` to `to`'s `method`.
+func _connection_line(lines: PackedStringArray, signal_name: String, to: String, method: String) -> int:
+	for index: int in lines.size():
+		var line: String = lines[index]
+		if line.begins_with("[connection") and ('signal="%s"' % signal_name) in line \
+				and ('to="%s"' % to) in line and ('method="%s"' % method) in line:
+			return index + 1
+	return 0
 
 
 func _check_project_settings() -> void:

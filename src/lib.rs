@@ -404,7 +404,7 @@ fn select_warnings(found: Vec<Diagnostic>, cli: &Cli) -> Vec<Diagnostic> {
 }
 
 /// One rule per kind of finding, so that code scanning can group them.
-const SARIF_RULES: [(&str, &str); 5] = [
+const SARIF_RULES: [(&str, &str); 6] = [
     ("gdscript", "GDScript compile error"),
     ("shader", "Shader compile error"),
     (
@@ -412,6 +412,10 @@ const SARIF_RULES: [(&str, &str); 5] = [
         "Reference to a file that does not exist",
     ),
     ("gdscript-warning", "GDScript warning"),
+    (
+        "missing-method",
+        "Signal connected to a method the node doesn't have",
+    ),
     ("unsafe-access", "Unknown member of a project class"),
 ];
 

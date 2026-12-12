@@ -279,6 +279,43 @@ fn broken_references_are_reported() {
 }
 
 #[test]
+fn a_signal_connected_to_a_missing_method_is_a_warning_in_both_modes() {
+    let p = project!();
+    p.write(
+        "base.gd",
+        "class_name Base\nextends Node\nfunc on_base() -> void:\n\tpass\n",
+    );
+    p.write(
+        "child.gd",
+        "extends Base\nfunc on_child() -> void:\n\tpass\n",
+    );
+    p.write(
+        "level.tscn",
+        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://child.gd\" id=\"1\"]\n\n[node name=\"Root\" type=\"Node\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Timer\" type=\"Timer\" parent=\".\"]\n\n[connection signal=\"timeout\" from=\"Timer\" to=\".\" method=\"on_child\"]\n[connection signal=\"timeout\" from=\"Timer\" to=\".\" method=\"on_base\"]\n[connection signal=\"timeout\" from=\"Timer\" to=\".\" method=\"queue_free\"]\n[connection signal=\"timeout\" from=\"Timer\" to=\"Timer\" method=\"start\"]\n[connection signal=\"timeout\" from=\"Timer\" to=\".\" method=\"on_gone\"]\n[connection signal=\"timeout\" from=\"Timer\" to=\"Timer\" method=\"nope\"]\n",
+    );
+    for args in [&[][..], &["--fast"][..]] {
+        let run = p.run(args);
+        assert_eq!(run.code, 0, "{args:?}\n{}\n{}", run.stdout, run.stderr);
+        for (line, method) in [(14, "on_gone"), (15, "nope")] {
+            let expected = format!("level.tscn:{line}: warning[missing-method]");
+            assert!(
+                run.stdout.contains(&expected),
+                "{args:?}: no `{expected}` in:\n{}",
+                run.stdout
+            );
+            assert!(run.stdout.contains(method), "{}", run.stdout);
+        }
+        for method in ["on_child", "on_base", "queue_free", "\"start\""] {
+            assert!(
+                !run.stdout.contains(method),
+                "{args:?}: {method} in:\n{}",
+                run.stdout
+            );
+        }
+    }
+}
+
+#[test]
 fn a_moved_file_whose_uid_still_resolves_is_not_a_broken_reference() {
     let p = project!();
     p.write("moved.gd", "extends Node\n");

@@ -49,13 +49,14 @@ gdcompile --hybrid            # --fast, then Godot only for the scripts gdanalyz
 | `shader` | Compile errors in `.gdshader` files and the files they include | Always |
 | `missing-resource` | Scenes and resources that reference missing files, broken autoloads and main scene, `load("res://...")` and `change_scene_to_file("res://...")` of missing files, missing shader includes | Always |
 | `gdscript-warning` | The warnings your project settings set to "warn" | Unless `--no-warnings` |
+| `missing-method` | A scene's signal connected to a method the target node doesn't have (its script, the scripts it extends, or its Godot class). Nodes of an instanced or inherited scene are left out | Unless `--no-warnings` |
 | `unsafe-access` | Methods and properties that don't exist on one of your own classes | With `--strict` |
 
 Each finding also has a **code**, printed in the brackets and given as `code`
 in JSON: the name of the Godot warning, in kebab-case (`unused-variable` is
 `UNUSED_VARIABLE` in Project Settings → Debug → GDScript), or
 `gdscript-error` and `shader-error` for errors, which Godot doesn't name.
-`missing-resource` and `unsafe-access` findings print their rule.
+`missing-resource`, `missing-method` and `unsafe-access` findings print their rule.
 
 ## How it works, and what it can't see
 
