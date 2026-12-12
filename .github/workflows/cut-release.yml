@@ -170,6 +170,27 @@ jobs:
           git tag -a "v${VERSION}" -m "gdcompile v${VERSION}" "$sha"
           git push origin "refs/tags/v${VERSION}"
 
+      # The release PR is merged seconds after it opens, so GitHub sometimes
+      # starts a pull_request run of ci or audit on it that ends at once,
+      # with no jobs, as a failure. Such a run checked nothing: delete it,
+      # so the list of runs shows only real failures.
+      - name: Remove the release PR's empty runs
+        if: ${{ !inputs.dry_run }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            left=0
+            for run in $(gh run list --branch "release/v${VERSION}" --event pull_request \
+                --json databaseId --jq '.[].databaseId'); do
+              gh run delete "$run" >/dev/null 2>&1 || left=1
+            done
+            [ "$left" = 0 ] && break
+            sleep 10
+          done
+
       - name: Start the release workflow
         if: ${{ !inputs.dry_run }}
         env:
