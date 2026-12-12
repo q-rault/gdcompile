@@ -10,10 +10,10 @@ on:
 
 permissions:
   issues: write
-  actions: read
+  actions: write
 
 concurrency:
-  group: alert-${{ github.event.workflow_run.name }}-${{ github.event.workflow_run.head_branch }}
+  group: alert-${{ github.event.workflow.name }}-${{ github.event.workflow_run.head_branch }}
 
 jobs:
   alert:
