@@ -660,16 +660,22 @@ fn refresh_class_cache_if_stale(godot: &Path, root: &Path, timeout: Duration) ->
         return Ok(());
     }
 
+    let import_log = env::temp_dir().join(format!("gdcompile-{}-import.log", std::process::id()));
     let status = run_with_timeout(
         Command::new(godot)
             .args(["--headless", "--xr-mode", "off", "--path"])
             .arg(root)
+            // Godot logs to the project's user folder by default and keeps 5
+            // logs there: the editor's own logs would go.
+            .arg("--log-file")
+            .arg(&import_log)
             .arg("--import")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null()),
         timeout,
     );
+    let _ = fs::remove_file(&import_log);
     // Godot can crash on exit after a successful import, so the exit code says
     // nothing. What matters is whether the cache is there now.
     status.context("failed to run the Godot import")?;
@@ -781,6 +787,9 @@ impl Workspace {
             Command::new(godot)
                 .args(["--headless", "--xr-mode", "off", "--path"])
                 .arg(root)
+                // Not the project's user folder, where the editor's logs are.
+                .arg("--log-file")
+                .arg(log_path.with_extension("godot.log"))
                 .arg("--script")
                 .arg(slash_path(&self.checker))
                 .arg("--")
