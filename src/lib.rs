@@ -42,8 +42,6 @@ pub(crate) const LINTER_SETTINGS: [&str; 2] = [
     "debug/gdscript/warnings/confusable_identifier",
     "debug/gdscript/warnings/onready_with_cast",
 ];
-/// The first Godot with the linter.
-const LINTER_GODOT: (u32, u32) = (4, 8);
 
 #[derive(Debug, Parser)]
 #[command(
@@ -310,7 +308,7 @@ fn godot_check(
     if cli.strict || !cli.no_warnings {
         let (linter, mut settings): (Vec<String>, Vec<String>) =
             first.warning_settings.into_iter().partition(|setting| {
-                major_minor(&godot_version) >= LINTER_GODOT
+                godot_rules(&godot_version).linter_pass
                     && LINTER_SETTINGS.contains(&setting.as_str())
             });
         settings.extend(UNSAFE_ACCESS_SETTINGS.map(String::from));
@@ -578,6 +576,20 @@ fn major_minor(version: &str) -> (u32, u32) {
         .split('.')
         .map(|part| part.parse::<u32>().unwrap_or(0));
     (parts.next().unwrap_or(0), parts.next().unwrap_or(0))
+}
+
+/// What the Godot at `version` does differently (gdanalyzer's table): an
+/// older series gets the oldest's rules, a newer one the latest's.
+fn godot_rules(version: &str) -> gdanalyzer::rules::Rules {
+    use gdanalyzer::engine::GodotVersion;
+    let (major, minor) = major_minor(version);
+    GodotVersion::of_series(&format!("{major}.{minor}"))
+        .unwrap_or(if (major, minor) < (4, 6) {
+            GodotVersion::V4_6
+        } else {
+            GodotVersion::LATEST
+        })
+        .rules()
 }
 
 fn is_supported(version: &str) -> bool {
