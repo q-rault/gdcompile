@@ -6,6 +6,7 @@
 //!   `#include`s of files that don't exist.
 //! - Missing files: a scene's or resource's `ext_resource`, a `load()` of a
 //!   literal path, an autoload or the main scene.
+//! - A scene's signal connected to a method its target node doesn't have.
 //!
 //! - GDScript warnings, by gdanalyzer, with the project's warning settings:
 //!   a warning set to "error" is an error, as in Godot.
@@ -148,6 +149,7 @@ pub(crate) fn check_judging(root: &Path, targets: &[String]) -> Checked {
 
     for path in &files.resources {
         check_resource(path, &res(path), &resolver, &mut found);
+        check_connections(path, &res(path), &project, &mut found);
     }
     // As checker.gd, when the whole project is checked.
     if targets == ["res://"] {
@@ -209,6 +211,21 @@ impl Found {
             rule: rule.into(),
             message: message.to_string(),
             code: code.map(Into::into),
+        });
+    }
+
+    /// A warning of a rule of gdcompile's own, once per file, line and rule.
+    fn warn_rule(&mut self, file: &str, line: u32, rule: &str, message: &str) {
+        if !self.seen.insert(format!("{file}:{line}:{rule}")) {
+            return;
+        }
+        self.diagnostics.push(Diagnostic {
+            file: file.to_string(),
+            line,
+            severity: Severity::Warning,
+            rule: rule.into(),
+            message: message.to_string(),
+            code: None,
         });
     }
 
@@ -523,6 +540,161 @@ fn check_resource(path: &Path, res: &str, resolver: &Resolver, found: &mut Found
             );
         }
     }
+}
+
+/// The `[connection]`s of a scene whose method the target node doesn't have,
+/// as checker.gd finds them. Only nodes the scene itself declares count,
+/// with their own script or type: a node of an instanced or inherited scene
+/// is left out, and so is a script whose methods can't all be known.
+fn check_connections(path: &Path, res: &str, project: &Project, found: &mut Found) {
+    let Ok(source) = std::fs::read_to_string(path) else {
+        return;
+    };
+    let tree = gdsyntax::resource::parse(source.as_str());
+    let mut scripts: HashMap<String, String> = HashMap::new();
+    // Node path, from the scene's root (`.`) → its script's path or its
+    // native type; None when unknown.
+    let mut nodes: HashMap<String, Option<NodeKind>> = HashMap::new();
+    let mut connections = Vec::new();
+    for section in tree.file().sections() {
+        match section.name().as_deref() {
+            Some("ext_resource") => {
+                if section.field_str("type").as_deref() == Some("Script")
+                    && let (Some(id), Some(target)) =
+                        (section.field_str("id"), section.field_str("path"))
+                {
+                    scripts.insert(id, target);
+                }
+            }
+            Some("node") => {
+                let Some(name) = section.field_str("name") else {
+                    continue;
+                };
+                let node_path = match section.field_str("parent").as_deref() {
+                    None => ".".to_string(),
+                    Some(".") => name,
+                    Some(parent) => format!("{parent}/{name}"),
+                };
+                let script = section
+                    .property("script")
+                    .and_then(|value| value.ext_resource_id())
+                    .map(|id| scripts.get(&id).cloned());
+                let kind = match script {
+                    Some(Some(script)) => Some(NodeKind::Script(script)),
+                    // A script that isn't a file of the project (a built-in one).
+                    Some(None) => None,
+                    None if section.field("instance").is_some() => None,
+                    None => section.field_str("type").map(NodeKind::Native),
+                };
+                nodes.insert(node_path, kind);
+            }
+            Some("connection") => {
+                let line = source[..section_offset(&source, &section)]
+                    .matches('\n')
+                    .count() as u32
+                    + 1;
+                if let (Some(signal), Some(to), Some(method)) = (
+                    section.field_str("signal"),
+                    section.field_str("to"),
+                    section.field_str("method"),
+                ) {
+                    connections.push((line, signal, to, method));
+                }
+            }
+            _ => {}
+        }
+    }
+    let engine = gdanalyzer::engine::engine_for(project.godot_version());
+    for (line, signal, to, method) in connections {
+        let Some(Some(kind)) = nodes.get(&to) else {
+            continue;
+        };
+        let has = match kind {
+            NodeKind::Native(class) => native_has_method(engine, class, &method),
+            NodeKind::Script(script) => script_has_method(project, engine, script, &method, 0),
+        };
+        if has == Some(false) {
+            let node = if to == "." {
+                "the scene's root".to_string()
+            } else {
+                format!("\"{to}\"")
+            };
+            found.warn_rule(
+                res,
+                line,
+                "missing-method",
+                &format!("the signal \"{signal}\" is connected to the method \"{method}\" of {node}, which doesn't have it"),
+            );
+        }
+    }
+}
+
+enum NodeKind {
+    Script(String),
+    Native(String),
+}
+
+/// Where `section` starts in `source`.
+fn section_offset(source: &str, section: &gdsyntax::resource::Section) -> usize {
+    use gdsyntax::resource::AstNode;
+    usize::from(section.syntax().text_range().start()).min(source.len())
+}
+
+/// Whether the native class `class`, or a class it inherits, has `method`;
+/// None when the class is unknown.
+fn native_has_method(
+    engine: &gdanalyzer::engine::Engine,
+    class: &str,
+    method: &str,
+) -> Option<bool> {
+    let mut current = engine.classes.get(class)?;
+    loop {
+        if current.methods.contains_key(method) {
+            return Some(true);
+        }
+        if current.inherits.is_empty() {
+            return Some(false);
+        }
+        current = engine.classes.get(&current.inherits)?;
+    }
+}
+
+/// Whether the script at `path` (a `res://` path), its base scripts or its
+/// native base has `method`; None when one of them can't be read.
+fn script_has_method(
+    project: &Project,
+    engine: &gdanalyzer::engine::Engine,
+    path: &str,
+    method: &str,
+    depth: usize,
+) -> Option<bool> {
+    static FUNC: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?m)^(?:static\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)").unwrap()
+    });
+    static EXTENDS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?m)^(?:@tool\s+)?(?:class_name\s+\w+\s+)?extends\s+("[^"]+"|'[^']+'|[A-Za-z_][\w.]*)"#)
+            .unwrap()
+    });
+    if depth > 16 {
+        return None;
+    }
+    let source = project.source(path)?;
+    if FUNC.captures_iter(&source).any(|c| &c[1] == method) {
+        return Some(true);
+    }
+    let base = EXTENDS.captures(&source)?.get(1)?.as_str();
+    if let Some(quoted) = base.strip_prefix(['"', '\'']) {
+        let target = gdanalyzer::project::resolve_path(path, &quoted[..quoted.len() - 1]);
+        return script_has_method(project, engine, &target, method, depth + 1);
+    }
+    if base.contains('.') {
+        return None;
+    }
+    if let Some(class_path) = project.class_path(base) {
+        let class_path = class_path.to_string();
+        return script_has_method(project, engine, &class_path, method, depth + 1);
+    }
+    native_has_method(engine, base, method)
 }
 
 /// The autoloads and the main scene of `project.godot`.
